@@ -37,4 +37,21 @@ router.get("/", requireOwner, async (req, res) => {
   }
 });
 
+// Get completed or cancelled orders for the signed-in admin's restaurant.
+router.get("/history", requireOwner, async (req, res) => {
+  try {
+    const orders = await Order.find({
+      restaurantId: req.restaurantId,
+      status: { $in: ["Served", "Completed", "Cancelled"] },
+    }).sort({ createdAt: -1 });
+
+    return res.status(200).json(orders);
+  } catch (error) {
+    return res.status(500).json({
+      message: "Failed to fetch order history",
+      error: error.message,
+    });
+  }
+});
+
 module.exports = router;

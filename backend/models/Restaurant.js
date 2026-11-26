@@ -41,6 +41,11 @@ const restaurantSchema = new mongoose.Schema(
     type: String,
     default: "LKR"
        },
+    orderSequence: {
+      type: Number,
+      default: 1000,
+      min: 1000,
+    },
   },
   { timestamps: true }
 );

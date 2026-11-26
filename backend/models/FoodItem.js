@@ -25,11 +25,16 @@ const foodItemSchema = new mongoose.Schema(
         trim: true,
          default: ""
          },
-    image: { 
-      type: String,
-       trim: true,
-        default: ""
-       },
+    image: {
+  data: {
+    type: Buffer,
+    default: null,
+  },
+  contentType: {
+    type: String,
+    default: "",
+  },
+},
     price: {
        type: Number,
         required: true,
@@ -39,6 +44,10 @@ const foodItemSchema = new mongoose.Schema(
        type: Boolean,
         default: true
        },
+    customizationEnabled: {
+      type: Boolean,
+      default: true,
+    },
   },
   { timestamps: true }
 );

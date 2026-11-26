@@ -4,10 +4,11 @@ DineConnect is a restaurant ordering and management web application. Customers c
 
 ## Features
 
-- Customer-facing sample menu with categories, item details, a cart, and order review.
+- Customer-facing sample menu with categories, item details, a cart, and order review. Restaurant QR links load real menu and table availability.
 - Restaurant owner dashboard for sales, orders, menu items, staff, and restaurant profile.
 - Separate management and kitchen interfaces with role-based access.
 - Express API with MongoDB persistence for accounts, restaurants, menus, and orders.
+- Restaurant-scoped table availability, order confirmation, active bills, payment recording, and table release after bill closure.
 - Responsive React interface for desktop and mobile layouts.
 
 > **Demo menu:** The customer menu currently uses sample items bundled with the frontend. It does not identify a restaurant, so it cannot submit those sample items as a real backend order. Restaurant-scoped order creation requires a restaurant and menu items configured in the backend.
@@ -24,7 +25,7 @@ DineConnect is a restaurant ordering and management web application. Customers c
 
 - Node.js 18 or newer
 - npm
-- MongoDB locally or a MongoDB Atlas connection string
+- MongoDB configured as a replica set (MongoDB Atlas works) because table locking and bill operations use transactions
 
 ## Run locally
 
@@ -45,13 +46,17 @@ Run these commands from the repository root.
 3. Create `backend/.env`:
 
    ```env
-   MONGO_URI=mongodb://127.0.0.1:27017/dineconnect
+   MONGO_URI=mongodb://127.0.0.1:27017/dineconnect?replicaSet=rs0
    JWT_SECRET=replace-with-a-long-random-secret
    PORT=5000
    FRONTEND_ORIGIN=http://localhost:5173
    ```
 
    The frontend uses `http://localhost:5000` as its default API URL. Set `PORT=5000` so the backend and frontend defaults match. Keep `.env` private; it is ignored by Git.
+
+   A local MongoDB server must be started as a replica set and initialized once (for example, `rs.initiate()` in `mongosh`). Standalone MongoDB servers cannot run the required transactions.
+
+   The one-time migration creates 10 table records per existing restaurant and associates legacy in-progress orders with an open bill. Historical completed/cancelled orders remain in order history; legacy records do not contain payment data that can safely be inferred.
 
 4. Optionally configure a bootstrap administrator in `backend/.env`:
 
@@ -67,6 +72,7 @@ Run these commands from the repository root.
 5. Start the backend and frontend in separate terminals:
 
    ```sh
+   npm run migrate:table-bills --prefix backend
    npm run dev --prefix backend
    ```
 
@@ -107,7 +113,8 @@ All API routes are served by the backend.
 | Area | Route examples |
 | --- | --- |
 | Authentication | `POST /api/auth/register-owner`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
-| Public restaurants and orders | `GET /api/public/restaurants`, `GET /api/public/restaurants/:slug/menu`, `POST /api/public/restaurants/:slug/orders`, `GET /api/public/restaurants/:slug/orders/:orderId` |
+| Public restaurants, tables, and orders | `GET /api/public/restaurants`, `GET /api/public/restaurants/:slug/menu`, `GET /api/public/restaurants/:slug/tables`, `POST /api/public/restaurants/:slug/orders`, `GET /api/public/restaurants/:slug/orders/:orderId` |
+| Admin orders and table bills | `GET /api/admin/orders`, `POST /api/admin/orders/:orderId/confirm`, `PATCH /api/admin/orders/:orderId/status`, `GET /api/admin/tables`, `GET /api/admin/bills/:billId`, `POST /api/admin/bills/:billId/payment`, `POST /api/admin/bills/:billId/close` |
 | Owner dashboard | `GET /api/owner/dashboard` |
 | Owner orders | `GET /api/owner/orders`, `GET /api/owner/orders/:orderId`, `PATCH /api/owner/orders/:orderId/status` |
 | Owner menu | `GET|POST /api/owner/food-items`, `PATCH|DELETE /api/owner/food-items/:itemId` |
@@ -143,6 +150,7 @@ From `backend/`:
 ```sh
 npm run dev       # Start/restart the API during development
 npm start         # Start the API
+npm run migrate:table-bills  # Backfill existing restaurants, tables, and active orders (run before deployment)
 ```
 
 ## Security notes

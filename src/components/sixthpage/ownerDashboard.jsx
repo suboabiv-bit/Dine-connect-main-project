@@ -19,7 +19,11 @@ const NAV_ITEMS = [
   ["staff", "Staff", "♙"],
   ["profile", "Profile", "◉"],
 ];
-const ORDER_STATUSES = ["Pending", "Preparing", "Ready", "Completed", "Cancelled"];
+const NEXT_ORDER_STATUSES = {
+  Confirmed: ["Preparing", "Cancelled"],
+  Preparing: ["Ready", "Cancelled"],
+  Ready: ["Completed", "Cancelled"],
+};
 const STAFF_ROLES = ["Chef", "Kitchen Staff", "Waiter/Waitress", "Cashier", "Manager", "Other Staff"];
 const FOOD_CATEGORIES = ["Burgers", "Pizza", "Sides", "Drinks", "Other"];
 const CURRENCY = new Intl.NumberFormat("en-LK", {
@@ -111,13 +115,13 @@ function OrdersTable({ orders, onSelect, onStatusChange, busyOrder }) {
               <td>{new Date(order.orderTime).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</td>
               <td>
                 <select
-                  className={`od-status-select od-status-${order.status.toLowerCase()}`}
+                  className={`od-status-select od-status-${order.status.toLowerCase().replace(/\s+/g, "-")}`}
                   value={order.status}
-                  disabled={busyOrder === order.id}
+                  disabled={busyOrder === order.id || order.status === "Pending Confirmation" || !NEXT_ORDER_STATUSES[order.status]}
                   aria-label={`Update status for order ${order.orderNumber}`}
                   onChange={(event) => onStatusChange(order.id, event.target.value)}
                 >
-                  {ORDER_STATUSES.map((status) => <option key={status}>{status}</option>)}
+                  {[order.status, ...(NEXT_ORDER_STATUSES[order.status] || [])].map((status) => <option key={status}>{status}</option>)}
                 </select>
               </td>
             </tr>
@@ -474,7 +478,7 @@ function OwnerDashboard({ user, onLogout }) {
     <div className="od-shell">
       <aside className="od-sidebar">
         <a className="od-brand" href="#dashboard" onClick={(event) => { event.preventDefault(); setActivePage("dashboard"); }}>
-          <span className="od-brand-mark">D</span><span>Dine<span className="od-brand-accent">Connect</span><small>RESTAURANT PORTAL</small></span>
+          <span>Dine<span className="od-brand-accent">Connect</span><small>RESTAURANT PORTAL</small></span>
         </a>
         <div className="od-nav-label">Workspace</div>
         <nav className="od-nav" aria-label="Owner dashboard">

@@ -29,7 +29,7 @@ const userSchema = new mongoose.Schema(
        },
     role: {
        type: String,
-        enum: ["owner", "customer", "manager", "kitchen", "admin"],
+        enum: ["customer", "kitchen", "admin"],
          default: "customer"
          },
     restaurantId: {

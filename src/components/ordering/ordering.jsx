@@ -2,21 +2,31 @@
 import { useEffect, useState } from "react";
 import "./ordering.css";
 import { API_BASE_URL } from "../../config/api";
+import { useTables } from "../tablenumber";
+import CustomizationModal from "../CustomizationModal";
 
-const ORDER_STORAGE_KEY = "dineconnect_customer_orders";
+const TABLE_SESSION_STORAGE_KEY = "dineconnect_table_sessions";
 
-const readTrackedOrderId = (restaurantSlug) => {
+const getTableSessionKey = (restaurantId, table) =>
+  `session_${restaurantId}_${String(table).trim()}`;
+
+const readTableSession = (restaurantId, table) => {
   try {
-    const orders = JSON.parse(localStorage.getItem(ORDER_STORAGE_KEY) || "[]");
-    return Array.isArray(orders)
-      ? orders.find((order) => order?.restaurantSlug === restaurantSlug)?.id || ""
-      : "";
+    const sessions = JSON.parse(localStorage.getItem(TABLE_SESSION_STORAGE_KEY) || "{}");
+    return sessions[getTableSessionKey(restaurantId, table)] || "";
   } catch {
     return "";
   }
 };
 
-function TenantOrdering({ restaurantSlug, table, onBack }) {
+const saveTableSession = (restaurantId, table, token) => {
+  const sessions = JSON.parse(localStorage.getItem(TABLE_SESSION_STORAGE_KEY) || "{}");
+  sessions[getTableSessionKey(restaurantId, table)] = token;
+  localStorage.setItem(TABLE_SESSION_STORAGE_KEY, JSON.stringify(sessions));
+};
+
+function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
+  const { refreshTables } = useTables();
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
   const [cart, setCart] = useState([]);
@@ -25,8 +35,8 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
   const [submitting, setSubmitting] = useState(false);
   const [failedImages, setFailedImages] = useState({});
   const [loading, setLoading] = useState(true);
-  const [trackedOrderId, setTrackedOrderId] = useState(() => readTrackedOrderId(restaurantSlug));
   const [statusError, setStatusError] = useState("");
+  const [customizeItem, setCustomizeItem] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -59,17 +69,32 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
   }, [restaurantSlug]);
 
   useEffect(() => {
-    if (!trackedOrderId || !restaurantSlug) return undefined;
+    if (!restaurantSlug || !restaurant?.id) return undefined;
+    setReceipt(null);
     let active = true;
     const refreshStatus = async () => {
       try {
+        const orderingSessionToken = readTableSession(restaurant.id, table);
+        if (!orderingSessionToken) {
+          if (active) setReceipt(null);
+          return;
+        }
         const response = await fetch(
-          `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(restaurantSlug)}/orders/${encodeURIComponent(trackedOrderId)}`
+          `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(restaurantSlug)}/orders?tableNumber=${encodeURIComponent(table)}&sessionId=${encodeURIComponent(orderingSessionToken)}`
         );
         const result = await response.json();
         if (!response.ok) throw new Error(result.message || "Unable to load order status.");
         if (active) {
-          setReceipt(result.order);
+          if (result.sessionClosed) {
+            const sessions = JSON.parse(localStorage.getItem(TABLE_SESSION_STORAGE_KEY) || "{}");
+            delete sessions[getTableSessionKey(restaurant.id, table)];
+            localStorage.setItem(TABLE_SESSION_STORAGE_KEY, JSON.stringify(sessions));
+            setReceipt(null);
+          } else if (!result.orders?.length) {
+            setReceipt(null);
+          } else {
+            setReceipt(result.orders[0]);
+          }
           setStatusError("");
         }
       } catch (error) {
@@ -78,12 +103,12 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
     };
 
     refreshStatus();
-    const timer = setInterval(refreshStatus, 8000);
+    const timer = setInterval(refreshStatus, 5000);
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [restaurantSlug, trackedOrderId]);
+  }, [restaurantSlug, restaurant?.id, table]);
 
   const addItem = (menuItem) => {
     setCart((current) => {
@@ -132,6 +157,7 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
     setSubmitting(true);
 
     try {
+      const orderingSessionToken = readTableSession(restaurant.id, table);
       const response = await fetch(
         `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(restaurantSlug)}/orders`,
         {
@@ -140,8 +166,19 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
+            restaurantId: restaurant?.id,
             tableNumber: table,
+            tableId: table,
+            totalPrice: cart.reduce(
+              (sum, item) => sum + item.unitPrice * item.quantity,
+              0
+            ),
+            status: "Order Received",
+            ...(orderingSessionToken
+              ? { orderingSessionToken, sessionId: orderingSessionToken }
+              : {}),
             items: cart.map(({ menuItemId, quantity }) => ({
+              itemId: menuItemId,
               menuItemId,
               quantity,
             })),
@@ -155,24 +192,44 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
         throw new Error(result.message || "Unable to place this order.");
       }
 
-      setReceipt(result.order);
-      setTrackedOrderId(String(result.order._id));
-      try {
-        const savedOrders = JSON.parse(localStorage.getItem(ORDER_STORAGE_KEY) || "[]");
-        const currentOrders = Array.isArray(savedOrders) ? savedOrders : [];
-        localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify([
-          ...currentOrders.filter((order) => order?.id !== String(result.order._id)),
-          { id: String(result.order._id), restaurantSlug },
-        ]));
-      } catch {
-        setStatusError("Order was placed, but its status could not be saved in this browser.");
+      if (result.sessionId || result.orderingSessionToken) {
+        try {
+          saveTableSession(
+            restaurant.id,
+            table,
+            result.sessionId || result.orderingSessionToken
+          );
+        } catch {
+          setStatusError("Order was placed, but this browser could not save its table session.");
+        }
       }
+
+      setReceipt(result.order);
+      await refreshTables();
       setCart([]);
     } catch (orderError) {
       setError(orderError.message);
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const submitCustomized = async (customization) => {
+    const result = await onSubmitCustomized({
+      ...customization,
+      tableNumber: table,
+      restaurantSlug,
+    });
+    setReceipt(result.order);
+    try {
+      await refreshTables();
+    } catch (submitError) {
+      setStatusError(
+        submitError.message || "Order was placed, but tables could not be refreshed."
+      );
+    }
+
+    return result;
   };
 
   return (
@@ -244,6 +301,18 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
           <button type="button" onClick={() => addItem(item)}>
             + Add to Order
           </button>
+          {item.customizationEnabled !== false && (
+            <button
+              type="button"
+              onClick={() => setCustomizeItem({
+                customizationId: item._id,
+                name: item.name,
+                price: item.price,
+              })}
+            >
+              Customize
+            </button>
+          )}
         </article>
       ))}
 
@@ -300,6 +369,13 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
             {submitting ? "Sending order..." : "Place Order"}
           </button>
         </section>
+      )}
+      {customizeItem && (
+        <CustomizationModal
+          item={customizeItem}
+          onClose={() => setCustomizeItem(null)}
+          onSubmit={submitCustomized}
+        />
       )}
     </main>
   );

@@ -1,13 +1,17 @@
-
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const Restaurant = require("../models/Restaurant");
+const Table = require("../models/Table");
 const requireSession = require("../middleware/requireSession");
+const { ensureRestaurantTables } = require("../services/tableBillService");
 
 const router = express.Router();
 const sessionCookie = "dineconnect_session";
+
+// FIX: added "kitchen" so the Kitchen Staff Login portal is accepted
+const ALLOWED_ROLES = ["admin", "kitchen"];
 
 const cookieOptions = () => ({
   httpOnly: true,
@@ -18,7 +22,9 @@ const cookieOptions = () => ({
 });
 
 const slugify = (value) =>
-  value.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  value.toLowerCase().trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 const createSession = (user, res) => {
   if (!process.env.JWT_SECRET) {
@@ -102,13 +108,16 @@ router.post("/register-owner", async (req, res) => {
       slug = `${baseSlug}-${suffix++}`;
     }
 
+    const mongoose = require("mongoose");
+
     restaurant = await Restaurant.create({
       name: restaurantName.trim(),
       slug,
       contactEmail: cleanEmail,
       contactNumber: phone || "",
-      ownerId: new (require("mongoose")).Types.ObjectId(),
+      ownerId: new mongoose.Types.ObjectId(),
     });
+    await ensureRestaurantTables(restaurant._id);
 
     const user = await User.create({
       fullName: fullName.trim(),
@@ -131,20 +140,21 @@ router.post("/register-owner", async (req, res) => {
     });
 
   } catch (error) {
-    // Print the actual error in the backend terminal
     console.error("Owner registration error:", error);
 
     if (restaurant) {
+      try {
+        await Table.deleteMany({ restaurantId: restaurant._id });
+      } catch (cleanupError) {
+        console.error("Owner registration table cleanup error:", cleanupError);
+      }
       await Restaurant.findByIdAndDelete(restaurant._id).catch(() => {});
     }
 
-    const status = error.code === 11000 ? 409 : 500;
-
-    return res.status(status).json({
-      message:
-        error.code === 11000
-          ? "That email, username, or restaurant is already registered."
-          : "Unable to create the owner account.",
+    return res.status(error.code === 11000 ? 409 : 500).json({
+      message: error.code === 11000
+        ? "That email, username, or restaurant is already registered."
+        : "Unable to create the owner account.",
     });
   }
 });
@@ -162,8 +172,7 @@ router.post("/register", async (req, res) => {
       password.length < 8
     ) {
       return res.status(400).json({
-        message:
-          "Please provide your name, email, username, and a password of at least 8 characters.",
+        message: "Please provide your name, email, username, and a password of at least 8 characters.",
       });
     }
 
@@ -184,21 +193,26 @@ router.post("/register", async (req, res) => {
   } catch (error) {
     console.error("Customer registration error:", error);
 
-    const status = error.code === 11000 ? 409 : 500;
-
-    return res.status(status).json({
-      message:
-        error.code === 11000
-          ? "That email or username is already registered."
-          : "Unable to create the account.",
+    return res.status(error.code === 11000 ? 409 : 500).json({
+      message: error.code === 11000
+        ? "That email or username is already registered."
+        : "Unable to create the account.",
     });
   }
 });
 
-// LOGIN
+// LOGIN - ADMIN / OWNER / CUSTOMER / KITCHEN
 router.post("/login", async (req, res) => {
   try {
     const { username, password, role } = req.body;
+
+    const loginRole = String(role || "").toLowerCase().trim();
+
+    if (!ALLOWED_ROLES.includes(loginRole)) {
+      return res.status(400).json({
+        message: "Invalid login portal.",
+      });
+    }
 
     const user = await User.findOne({
       username: String(username || "").toLowerCase().trim(),
@@ -206,20 +220,23 @@ router.post("/login", async (req, res) => {
 
     if (
       !user ||
-      !(await bcrypt.compare(String(password || ""), user.passwordHash))
+      !(await bcrypt.compare(
+        String(password || ""),
+        user.passwordHash
+      ))
     ) {
       return res.status(401).json({
         message: "Invalid username or password.",
       });
     }
 
-    if (role && user.role !== role) {
+    if (user.role !== loginRole) {
       return res.status(403).json({
-        message: "This account cannot sign in through that portal.",
+        message: `This account is registered as ${user.role}. Please use the correct login portal.`,
       });
     }
 
-    if (!user.restaurantId && user.role === "owner") {
+    if (user.role === "owner" && !user.restaurantId) {
       return res.status(403).json({
         message: "This owner account has no restaurant assigned.",
       });
@@ -241,9 +258,11 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// GET CURRENT SIGNED-IN USER
+// CURRENT USER
 router.get("/me", requireSession, (req, res) => {
-  res.json({ user: publicUser(req.user) });
+  res.json({
+    user: publicUser(req.user),
+  });
 });
 
 // LOGOUT

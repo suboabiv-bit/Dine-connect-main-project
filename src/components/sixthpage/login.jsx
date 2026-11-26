@@ -5,29 +5,25 @@ import { API_BASE_URL } from "../../config/api";
 
 function LoginPage({
   onBack,
-  onCreateAccount,
   onSuccess,
-  ownerMode = false,
+  loginRole = "admin",
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState("");
-  const [info, setInfo] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // ADMIN AND OWNER BACKEND LOGIN
+  const isKitchen = loginRole === "kitchen";
+  const pageTitle = isKitchen ? "Kitchen Staff Login" : "Admin Login";
+
   const handleLogin = async (event) => {
     event.preventDefault();
 
     setError("");
-    setInfo("");
     setSubmitting(true);
 
     try {
-      const selectedRole = ownerMode ? "owner" : "admin";
-
       const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: "POST",
         headers: {
@@ -37,16 +33,18 @@ function LoginPage({
         body: JSON.stringify({
           username: username.trim(),
           password,
-          role: selectedRole,
+          role: loginRole,
         }),
       });
 
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(
-          result.message || "Invalid username or password."
-        );
+        throw new Error(result.message || "Invalid username or password.");
+      }
+
+      if (result.user?.role !== loginRole) {
+        throw new Error("You are not authorized to access this login.");
       }
 
       onSuccess(result.user);
@@ -64,40 +62,26 @@ function LoginPage({
     <div className="login-page">
       <div className="login-card">
 
-        <h1>
-          {ownerMode ? "DineConnect Owners" : "DineConnect"}
-        </h1>
+        <h1>DineConnect</h1>
 
         <p>
-          {ownerMode
-            ? "RESTAURANT MANAGEMENT PORTAL"
-            : "RESTAURANT QR ORDERING"}
+          {isKitchen
+            ? "KITCHEN MANAGEMENT PORTAL"
+            : "ADMIN MANAGEMENT PORTAL"}
         </p>
 
-        <h2>
-          {ownerMode ? "Restaurant Owner Sign In" : "Welcome Back!"}
-        </h2>
+        <h2>{pageTitle}</h2>
 
-        <p>
-          {ownerMode
-            ? "Sign in to manage your restaurant."
-            : "Please login to continue."}
-        </p>
+        <p>Please login to continue.</p>
 
         <form onSubmit={handleLogin}>
 
           <div className="form-group">
-            <label>
-              {ownerMode ? "Owner Username" : "Admin Username"}
-            </label>
+            <label>Username</label>
 
             <input
               type="text"
-              placeholder={
-                ownerMode
-                  ? "Enter your owner username"
-                  : "Enter your admin username"
-              }
+              placeholder="Enter your username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               required
@@ -125,34 +109,8 @@ function LoginPage({
             </div>
           </div>
 
-          <div className="login-options">
-            <label>
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-              />
-              Remember me
-            </label>
-
-            <button
-              type="button"
-              onClick={() =>
-                setInfo(
-                  "Please contact the administrator to reset your password."
-                )
-              }
-            >
-              Forgot password?
-            </button>
-          </div>
-
           {error && (
             <p className="error-message">{error}</p>
-          )}
-
-          {info && (
-            <p className="success-message">{info}</p>
           )}
 
           <button
@@ -160,27 +118,10 @@ function LoginPage({
             disabled={submitting}
             className="login-button"
           >
-            {submitting ? "Logging in..." : "Sign In"}
+            {submitting ? "Logging in..." : "Login"}
           </button>
 
         </form>
-
-        <div className="login-footer">
-          <p>
-            {ownerMode
-              ? "New to DineConnect?"
-              : "Don't have an account?"}
-          </p>
-
-          <button
-            type="button"
-            onClick={onCreateAccount}
-          >
-            {ownerMode
-              ? "Register Restaurant"
-              : "Create Account"}
-          </button>
-        </div>
 
         <button
           type="button"

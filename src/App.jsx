@@ -1,5 +1,5 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 
 import FirstPage from "./components/FirstPage/firstpage";
 import SecondPage from "./components/SecondPage/secondpage";
@@ -7,16 +7,15 @@ import MenuPage from "./components/thirdpage/menu.jsx";
 import OrderPage from "./components/fourthpage/order";
 import StatusPage from "./components/fifthpage/status";
 import LoginPage from "./components/sixthpage/login";
-import RegistrationPage from "./components/sixthpage/register";
 import ManagementPage from "./components/sixthpage/management";
-import OwnerDashboard from "./components/sixthpage/ownerDashboard";
-import ManagerDashboard from "./components/sixthpage/managerDashboard";
 import KitchenDashboard from "./components/sixthpage/kitchenDashboard";
 import TenantOrdering from "./components/ordering/ordering";
+
 import { API_BASE_URL } from "./config/api";
 import { DEFAULT_ITEMS } from "./components/thirdpage/menu.js";
 
-const ORDER_STORAGE_KEY = "dineconnect_customer_orders";
+const TABLE_SESSION_STORAGE_KEY = "dineconnect_table_sessions";
+
 const ORDER_STEP = {
   "order received": 0,
   pending: 0,
@@ -28,59 +27,52 @@ const ORDER_STEP = {
   cancelled: 3,
 };
 
-const readStoredOrders = () => {
-  try {
-    const orders = JSON.parse(localStorage.getItem(ORDER_STORAGE_KEY) || "[]");
-    return Array.isArray(orders)
-      ? orders.filter((order) => order?.id && order?.restaurantSlug)
-      : [];
-  } catch {
-    return [];
-  }
+// QR URL example:
+// http://localhost:5173/?restaurant=my-restaurant&table=05
+
+const getUrlParams = () => {
+  const params = new URLSearchParams(window.location.search);
+
+  return {
+    slug: (params.get("restaurant") || "").trim(),
+    table: (params.get("table") || "").trim(),
+  };
 };
 
-const saveOrderReferences = (orders) => {
-  const references = orders
-    .filter((order) => order.orderId && order.restaurantSlug)
-    .map(({ orderId, restaurantSlug }) => ({ id: orderId, restaurantSlug }));
-  localStorage.setItem(ORDER_STORAGE_KEY, JSON.stringify(references));
-};
-
-const createOrderPlaceholder = ({ id, restaurantSlug }) => ({
-  id,
-  orderId: id,
+const normalizeOrder = (
+  order,
   restaurantSlug,
-  number: "…",
-  table: "",
-  name: "Loading order…",
-  items: [],
-  qty: 0,
-  price: 0,
-  totalAmount: 0,
-  emoji: "🍽️",
-  time: "",
-  step: 0,
-  statusLabel: "Loading",
-});
-
-const normalizeOrder = (order, restaurantSlug, restaurantName = "") => {
-  const statusLabel = ({
+  restaurantName = "",
+  serverNow = null
+) => {
+  const statusLabel = {
+    "Order Received": "Order Received",
+    "Pending Confirmation": "Order Received",
+    Confirmed: "Order Received",
     Pending: "Order Received",
     Received: "Order Received",
     Preparing: "Preparing",
     Ready: "Ready",
     Completed: "Served",
     Cancelled: "Cancelled",
-  })[order.status] || order.status || "Received";
+  }[order.status] || order.status || "Received";
+
   const items = (order.items || []).map((item) => ({
     name: item.name,
     quantity: item.quantity,
     price: item.price,
+    specialId: item.specialId || "",
+    portionSize: item.portionSize || "",
+    patty: item.patty || "",
+    seasoning: item.seasoning || "",
+    customizations: item.customizations || [],
+    allergyNote: item.allergyNote || "",
     addOns: item.addOns || [],
     removedIngredients: item.removedIngredients || [],
     drink: item.drink || "",
     specialInstructions: item.specialInstructions || "",
   }));
+
   return {
     id: String(order._id),
     orderId: String(order._id),
@@ -89,11 +81,23 @@ const normalizeOrder = (order, restaurantSlug, restaurantName = "") => {
     number: order.orderNumber,
     table: order.tableNumber,
     tableNumber: order.tableNumber,
-    name: items.map((item) => `${item.name} × ${item.quantity}`).join(", "),
+    name: items
+      .map((item) => `${item.name} × ${item.quantity}`)
+      .join(", "),
     items,
-    qty: items.reduce((sum, item) => sum + item.quantity, 0),
+    qty: items.reduce(
+      (sum, item) => sum + item.quantity,
+      0
+    ),
     price: order.totalAmount,
     totalAmount: order.totalAmount,
+    sourceStatus: order.status,
+    estimatedMinutes: order.estimatedMinutes ?? null,
+    confirmedAt: order.confirmedAt ?? null,
+    estimatedReadyAt: order.estimatedReadyAt ?? null,
+    readyAt: order.readyAt ?? null,
+    serverNow,
+    serverReceivedAt: Date.now(),
     emoji: "🍽️",
     time: new Date(order.createdAt).toLocaleTimeString([], {
       hour: "2-digit",
@@ -104,46 +108,127 @@ const normalizeOrder = (order, restaurantSlug, restaurantName = "") => {
   };
 };
 
-const pageForRole = (role) => ({
-  admin: "admin",
-  owner: "owner",
-  manager: "management",
-  kitchen: "kitchen",
-  customer: "first",
-}[role] ?? "first");
+const tableSessionKey = (restaurantId, tableNumber) =>
+  `session_${restaurantId}_${String(tableNumber).trim()}`;
+
+const readTableSession = (restaurantId, tableNumber) => {
+  try {
+    const sessions = JSON.parse(
+      localStorage.getItem(TABLE_SESSION_STORAGE_KEY) || "{}"
+    );
+
+    return (
+      sessions[tableSessionKey(restaurantId, tableNumber)] || ""
+    );
+  } catch {
+    return "";
+  }
+};
+
+const saveTableSession = (
+  restaurantId,
+  tableNumber,
+  token
+) => {
+  const sessions = JSON.parse(
+    localStorage.getItem(TABLE_SESSION_STORAGE_KEY) || "{}"
+  );
+
+  sessions[tableSessionKey(restaurantId, tableNumber)] = token;
+
+  localStorage.setItem(
+    TABLE_SESSION_STORAGE_KEY,
+    JSON.stringify(sessions)
+  );
+};
+
+const clearTableSession = (restaurantId, tableNumber) => {
+  const sessions = JSON.parse(
+    localStorage.getItem(TABLE_SESSION_STORAGE_KEY) || "{}"
+  );
+  delete sessions[tableSessionKey(restaurantId, tableNumber)];
+  localStorage.setItem(TABLE_SESSION_STORAGE_KEY, JSON.stringify(sessions));
+};
+
+// Convert backend menu items into frontend format.
+const normalizeMenuItem = (item) => {
+  const mongoId = String(item._id || item.id || "");
+
+  return {
+    ...item,
+    id: mongoId,
+    menuItemId: mongoId,
+    name: item.name,
+    price: Number(item.price) || 0,
+  };
+};
+
+// Only two staff login roles.
+const pageForRole = (role) => {
+  if (role === "admin") return "admin";
+  if (role === "kitchen") return "kitchen";
+
+  return "first";
+};
+
+const loginChoiceButtonStyle = {
+  width: "100%",
+  padding: "15px",
+  marginBottom: "14px",
+  border: "1px solid #0f4125",
+  borderRadius: "10px",
+  background: "#ffffff",
+  color: "#0f4125",
+  fontSize: "16px",
+  fontWeight: 600,
+  cursor: "pointer",
+  transition: "all 0.3s ease",
+};
 
 function App() {
-  const [page, setPage] = useState(() => readStoredOrders().length ? "status" : "first");
+  const [page, setPage] = useState(() => {
+    const { slug } = getUrlParams();
 
-  const [registrationCustomerMode, setRegistrationCustomerMode] = useState(false);
-  const [registrationOwnerMode, setRegistrationOwnerMode] = useState(false);
+    // QR scan opens the customer menu directly.
+    if (slug) return "menu";
+
+    return "first";
+  });
 
   const [sessionUser, setSessionUser] = useState(null);
 
-  const [table, setTable] = useState("05");
+  const [table, setTable] = useState(
+    () => getUrlParams().table || "05"
+  );
 
-  const [selectedRestaurant, setSelectedRestaurant] = useState("");
+  const [selectedRestaurant, setSelectedRestaurant] = useState(
+    () => getUrlParams().slug
+  );
+  const [selectedRestaurantId, setSelectedRestaurantId] = useState("");
+  const [restaurantResolutionError, setRestaurantResolutionError] = useState("");
 
   const [cart, setCart] = useState([]);
-  const [orders, setOrders] = useState(() => readStoredOrders().map(createOrderPlaceholder));
-  const [ordersLoading, setOrdersLoading] = useState(() => readStoredOrders().length > 0);
+
+  const [orders, setOrders] = useState([]);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+
   const [ordersError, setOrdersError] = useState("");
   const [orderError, setOrderError] = useState("");
   const [submittingOrder, setSubmittingOrder] = useState(false);
 
   const [message, setMessage] = useState("");
+  const previousOrderStatuses = useRef(new Map());
+  const customerHiddenOrderIds = useRef(new Set());
 
   const [menuItems, setMenuItems] = useState(DEFAULT_ITEMS);
-  const [menuLoading, setMenuLoading] = useState(false);
+  const [hasRestaurantMenu, setHasRestaurantMenu] = useState(false);
+  const [menuLoading, setMenuLoading] = useState(true);
   const [menuLoadError, setMenuLoadError] = useState("");
-  const trackedOrderKey = JSON.stringify(orders
-    .filter((order) => order.orderId && order.restaurantSlug)
-    .map(({ orderId, restaurantSlug }) => ({ id: orderId, restaurantSlug })));
 
-  // Restore previous login session
+  // Restore Admin or Kitchen Staff login session.
   useEffect(() => {
     fetch(`${API_BASE_URL}/api/auth/me`, {
-      credentials: "include"
+      credentials: "include",
     })
       .then(async (response) => {
         if (response.status === 401) return null;
@@ -151,7 +236,9 @@ function App() {
         const result = await response.json();
 
         if (!response.ok) {
-          throw new Error(result.message || "Unable to restore session.");
+          throw new Error(
+            result.message || "Unable to restore session."
+          );
         }
 
         return result.user;
@@ -159,64 +246,235 @@ function App() {
       .then((user) => {
         if (!user) return;
 
-        setSessionUser(user);
-        if (user.role !== "customer" || !readStoredOrders().length) {
-          setPage(pageForRole(user.role));
+        // Only Admin and Kitchen Staff can access staff dashboards.
+        if (!["admin", "kitchen"].includes(user.role)) {
+          return;
         }
+
+        setSessionUser(user);
+        setPage(pageForRole(user.role));
       })
       .catch(() => {
-        setMessage("Could not restore your previous sign-in.");
+        setMessage(
+          "Could not restore your previous sign-in."
+        );
       });
   }, []);
 
   useEffect(() => {
-    const savedOrders = JSON.parse(trackedOrderKey);
-    if (!savedOrders.length) return undefined;
+    if (selectedRestaurant) return undefined;
+
     let active = true;
+    fetch(`${API_BASE_URL}/api/public/default-restaurant`)
+      .then(async (response) => {
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.message || "Unable to identify a restaurant for ordering.");
+        }
+        return result.restaurant;
+      })
+      .then((restaurant) => {
+        if (!active) return;
+        setSelectedRestaurant(restaurant.slug);
+        setSelectedRestaurantId(String(restaurant.id));
+        setRestaurantResolutionError("");
+      })
+      .catch((error) => {
+        if (active) {
+          setRestaurantResolutionError(
+            error.message || "Unable to identify a restaurant for ordering."
+          );
+          setMenuLoadError(
+            error.message || "Unable to identify a restaurant for ordering."
+          );
+          setMenuLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedRestaurant]);
+
+  // Load restaurant menu.
+  useEffect(() => {
+    if (!selectedRestaurant) return undefined;
+
+    let active = true;
+
+    const MENU_URL =
+      `${API_BASE_URL}/api/public/restaurants/` +
+      `${encodeURIComponent(selectedRestaurant)}/menu`;
+
+    setMenuLoading(true);
+    setMenuLoadError("");
+
+    fetch(MENU_URL)
+      .then(async (response) => {
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            result.message || "Unable to load the menu."
+          );
+        }
+
+        return result;
+      })
+      .then((result) => {
+        if (!active) return;
+
+        const list = Array.isArray(result)
+          ? result
+          : result.menuItems ||
+            result.items ||
+            result.foodItems ||
+            result.menu ||
+            [];
+
+        if (result.restaurant?.id) {
+          setSelectedRestaurantId(String(result.restaurant.id));
+        }
+
+        if (!list.length) {
+          setHasRestaurantMenu(false);
+          setMenuItems(DEFAULT_ITEMS.map((item) => ({
+            ...item,
+            id: `demo-menu-${item.id}`,
+            menuItemId: `demo-menu-${item.id}`,
+          })));
+          setMenuLoadError(
+            "This restaurant has no menu items yet."
+          );
+          return;
+        }
+
+        setMenuItems(list.map(normalizeMenuItem));
+        setHasRestaurantMenu(true);
+      })
+      .catch((error) => {
+        if (active) {
+          setHasRestaurantMenu(false);
+          setMenuItems(DEFAULT_ITEMS.map((item) => ({
+            ...item,
+            id: `demo-menu-${item.id}`,
+            menuItemId: `demo-menu-${item.id}`,
+          })));
+          setMenuLoadError(
+            error.message || "Unable to load the menu."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setMenuLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedRestaurant]);
+
+  // Refresh orders from the active session for the selected table.
+  useEffect(() => {
+    if (!selectedRestaurant || !selectedRestaurantId || !table) {
+      setOrders([]);
+      setOrdersLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+
     const loadOrders = async () => {
       try {
-        const results = await Promise.allSettled(savedOrders.map(async (savedOrder) => {
-          const response = await fetch(
-            `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(savedOrder.restaurantSlug)}/orders/${encodeURIComponent(savedOrder.id)}`
-          );
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.message || `Unable to load order #${savedOrder.id}.`);
-          return normalizeOrder(result.order, savedOrder.restaurantSlug, result.restaurantName || "");
-        }));
-        if (!active) return;
-        const restored = results.map((result) => result.status === "fulfilled"
-          ? result.value
-          : null);
-        const failures = results.filter((result) => result.status === "rejected");
-        setOrders((current) => {
-          const currentOrders = new Map(current.map((order) => [order.orderId, order]));
-          return restored.map((order, index) => order || currentOrders.get(savedOrders[index].id)).filter(Boolean);
-        });
-        setOrdersError(failures.length
-          ? failures[0].reason?.message || `${failures.length} saved order${failures.length === 1 ? "" : "s"} could not be refreshed.`
-          : "");
-      } catch (error) {
-        if (active) setOrdersError(error.message || "Unable to refresh your order status.");
-      } finally {
-        if (active) {
-          setOrdersLoading(false);
+        const sessionId = readTableSession(selectedRestaurantId, table);
+        if (!sessionId) {
+          if (active) {
+            setOrders([]);
+            setOrdersLoading(false);
+            setOrdersError("");
+          }
+          return;
         }
+
+        const response = await fetch(
+          `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(selectedRestaurant)}/orders?` +
+            `tableNumber=${encodeURIComponent(table)}&sessionId=${encodeURIComponent(sessionId)}`
+        );
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.message || "Unable to refresh your order status.");
+        }
+        if (!active) return;
+
+        if (result.sessionClosed) {
+          clearTableSession(selectedRestaurantId, table);
+          setOrders([]);
+          setOrdersError("");
+          setOrdersLoading(false);
+          previousOrderStatuses.current.clear();
+          return;
+        }
+
+        const restored = result.orders
+          .filter((order) => !customerHiddenOrderIds.current.has(String(order._id)))
+          .map((order) =>
+            normalizeOrder(
+              order,
+              selectedRestaurant,
+              result.restaurantName || "",
+              result.serverNow
+            )
+          );
+        let statusToast = "";
+        restored.forEach((order) => {
+          const previousStatus = previousOrderStatuses.current.get(order.orderId);
+          if (previousStatus && previousStatus !== order.sourceStatus) {
+            if (
+              order.sourceStatus === "Confirmed" ||
+              (order.sourceStatus === "Preparing" &&
+                ["Order Received", "Pending Confirmation", "Pending", "Received"].includes(previousStatus))
+            ) {
+              statusToast = `Order #${order.number} has been confirmed.`;
+            } else if (order.sourceStatus === "Ready") {
+              statusToast = `Order #${order.number} is ready!`;
+            }
+          }
+          previousOrderStatuses.current.set(order.orderId, order.sourceStatus);
+        });
+        if (statusToast) setMessage(statusToast);
+
+        setOrders(restored);
+        setOrdersError("");
+      } catch (error) {
+        if (active) {
+          setOrdersError(
+            error.message ||
+              "Unable to refresh your order status."
+          );
+        }
+      } finally {
+        if (active) setOrdersLoading(false);
       }
     };
 
     loadOrders();
-    const timer = setInterval(loadOrders, 8000);
+
+    const timer = setInterval(loadOrders, 5000);
+
     return () => {
       active = false;
       clearInterval(timer);
     };
-  }, [trackedOrderKey]);
+  }, [selectedRestaurant, selectedRestaurantId, table, page]);
 
-  // Add food to cart
+  // Add food to cart.
   const addToCart = (item) => {
     setOrderError("");
+
     setCart((old) => {
-      const existingItem = old.find((i) => i.id === item.id);
+      const existingItem = old.find(
+        (i) => i.id === item.id
+      );
 
       if (existingItem) {
         return old.map((i) =>
@@ -229,70 +487,221 @@ function App() {
       return [...old, { ...item, qty: 1 }];
     });
 
-    setMessage("✓ " + item.name + " added to My Order");
+    setMessage(
+      "✓ " + item.name + " added to My Order"
+    );
   };
 
-  // Order directly from specials
+  const submitCustomizedOrder = async (customization) => {
+    let restaurantSlug = customization.restaurantSlug || selectedRestaurant;
+    let restaurantId = selectedRestaurantId;
+    const tableNumber = customization.tableNumber || table;
+
+    if (!restaurantSlug || !restaurantId) {
+      const response = await fetch(`${API_BASE_URL}/api/public/default-restaurant`);
+      const result = await response.json();
+      if (!response.ok || !result.restaurant?.id || !result.restaurant?.slug) {
+        throw new Error(
+          result.message ||
+            restaurantResolutionError ||
+            "A restaurant could not be identified. Please scan a restaurant QR code or try again."
+        );
+      }
+      restaurantSlug = result.restaurant.slug;
+      restaurantId = String(result.restaurant.id);
+      setSelectedRestaurant(restaurantSlug);
+      setSelectedRestaurantId(restaurantId);
+    }
+
+    const orderingSessionToken = readTableSession(restaurantId, tableNumber);
+    const response = await fetch(
+      `${API_BASE_URL}/api/customized-orders`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...customization,
+          restaurantId,
+          restaurantSlug,
+          tableNumber,
+          ...(orderingSessionToken ? { sessionId: orderingSessionToken } : {}),
+          ...(orderingSessionToken ? { orderingSessionToken } : {}),
+        }),
+      }
+    );
+
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || "Unable to add the customized order.");
+    }
+
+    if (result.sessionId || result.orderingSessionToken) {
+      try {
+        saveTableSession(
+          restaurantId,
+          tableNumber,
+          result.sessionId || result.orderingSessionToken
+        );
+      } catch {
+        setOrdersError("The order was saved, but this browser could not save its table session.");
+      }
+    }
+
+    const placedOrder = normalizeOrder(
+      result.order,
+      result.restaurantSlug || restaurantSlug,
+      result.restaurantName || "",
+      result.serverNow
+    );
+    previousOrderStatuses.current.set(placedOrder.orderId, placedOrder.sourceStatus);
+
+    setOrders((current) => [
+      placedOrder,
+      ...current.filter((order) => order.orderId !== placedOrder.orderId),
+    ]);
+
+    return result;
+  };
+
+  // Submit customer order.
   const submitOrder = async (items) => {
     setOrderError("");
+
     if (!items.length) {
-      setOrderError("Select menu items before placing your order.");
+      setOrderError(
+        "Select menu items before placing your order."
+      );
       return;
     }
-    if (!selectedRestaurant) {
-      setOrderError("Restaurant ordering is temporarily unavailable. Please try again later.");
+
+    if (!selectedRestaurant || !selectedRestaurantId) {
+      setOrderError(
+        restaurantResolutionError ||
+          "A restaurant could not be identified. Please scan a restaurant QR code or try again."
+      );
       return;
     }
+
     if (items.some((item) => !item.menuItemId)) {
-      setOrderError("The selected menu items are unavailable. Please return to the menu and try again.");
+      setOrderError(
+        "The selected menu items are unavailable. Please return to the menu and try again."
+      );
       return;
     }
 
     setSubmittingOrder(true);
+
     try {
+      const orderingSessionToken = readTableSession(
+        selectedRestaurantId,
+        table
+      );
+
+      let persistenceWarning = "";
+
       const response = await fetch(
-        `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(selectedRestaurant)}/orders`,
+        `${API_BASE_URL}/api/public/restaurants/` +
+          `${encodeURIComponent(selectedRestaurant)}/orders`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({
             tableNumber: table,
+            restaurantId: selectedRestaurantId,
+            tableId: table,
+            totalPrice: items.reduce(
+              (sum, item) => sum + Number(item.price || 0) * item.qty,
+              0
+            ),
+            specialInstructions: items
+              .map((item) => item.specialInstructions || "")
+              .filter(Boolean)
+              .join("; ")
+              .slice(0, 120),
+            status: "Order Received",
+            ...(orderingSessionToken
+              ? { orderingSessionToken, sessionId: orderingSessionToken }
+              : {}),
             items: items.map((item) => ({
+              itemId: item.menuItemId,
               menuItemId: item.menuItemId,
               quantity: item.qty,
-              addOns: (item.addOns || []).map((addOn) => (
-                typeof addOn === "string" ? addOn : addOn.id
-              )),
-              removedIngredients: item.removedIngredients || [],
+              customizations: item.customizations || [],
+              addOns: (item.addOns || []).map(
+                (addOn) =>
+                  typeof addOn === "string"
+                    ? addOn
+                    : addOn.id
+              ),
+              removedIngredients:
+                item.removedIngredients || [],
               drink: item.drink || "",
-              specialInstructions: item.specialInstructions || "",
+              specialInstructions:
+                item.specialInstructions || "",
             })),
           }),
         }
       );
-      if (!response.headers.get("content-type")?.includes("application/json")) {
-        throw new Error("The ordering service returned an unexpected response. Please check that it is running and try again.");
+
+      if (
+        !response.headers
+          .get("content-type")
+          ?.includes("application/json")
+      ) {
+        throw new Error(
+          "The ordering service returned an unexpected response. Please check that it is running and try again."
+        );
       }
+
       const result = await response.json();
-      if (!response.ok) throw new Error(result.message || "Unable to place your order.");
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || "Unable to place your order."
+        );
+      }
+
+      if (result.sessionId || result.orderingSessionToken) {
+        try {
+          saveTableSession(
+            selectedRestaurantId,
+            table,
+            result.sessionId || result.orderingSessionToken
+          );
+        } catch {
+          persistenceWarning =
+            "This browser could not save the table session, so additional orders may not be available.";
+        }
+      }
 
       const placedOrder = normalizeOrder(
         result.order,
         selectedRestaurant,
-        result.restaurantName || ""
+        result.restaurantName || "",
+        result.serverNow
       );
-      setOrdersError("");
-      try {
-        saveOrderReferences([...orders, placedOrder]);
-      } catch {
-        setOrdersError("Order was placed, but its status could not be saved in this browser.");
-      }
-      setOrders((current) => [placedOrder, ...current.filter((order) => order.orderId !== placedOrder.orderId)]);
+      previousOrderStatuses.current.set(placedOrder.orderId, placedOrder.sourceStatus);
+
+      setOrdersError(persistenceWarning);
+
+      setOrders((current) => [
+        placedOrder,
+        ...current.filter(
+          (order) =>
+            order.orderId !== placedOrder.orderId
+        ),
+      ]);
+
       setCart([]);
-      setMessage("✓ Your order has been sent to the kitchen!");
+      setMessage("Order placed successfully");
       setPage("status");
     } catch (error) {
-      setOrderError(error.message || "Unable to connect to the ordering service.");
+      console.error("Unable to place customer order:", error);
+      setOrderError("");
+      setMessage("Could not place order. Please try again.");
     } finally {
       setSubmittingOrder(false);
     }
@@ -303,7 +712,7 @@ function App() {
     setPage("order");
   };
 
-  // Change quantity
+  // Change quantity.
   const changeQty = (id, amount) => {
     setCart((old) =>
       old
@@ -316,26 +725,32 @@ function App() {
     );
   };
 
-  // Remove item
+  // Remove item.
   const removeItem = (id) => {
-    setCart((old) => old.filter((item) => item.id !== id));
+    setCart((old) =>
+      old.filter((item) => item.id !== id)
+    );
+
     setMessage("Item removed from My Order");
   };
 
-  // Place order
+  // Place order.
   const placeOrder = () => {
     if (cart.length === 0) {
-      setMessage("Please add items before placing your order");
+      setMessage(
+        "Please add items before placing your order"
+      );
       return;
     }
-    return submitOrder(cart.map((item) => ({
-      ...item,
-    })));
+
+    return submitOrder(
+      cart.map((item) => ({ ...item }))
+    );
   };
 
-  // Hide messages after 2 seconds
+  // Hide messages after 2 seconds.
   useEffect(() => {
-    if (!message) return;
+    if (!message) return undefined;
 
     const timer = setTimeout(() => {
       setMessage("");
@@ -344,92 +759,216 @@ function App() {
     return () => clearTimeout(timer);
   }, [message]);
 
-  // Move order status
+  // Move demo order status.
   const nextStep = (id) => {
     setOrders((old) =>
       old.map((order) =>
         order.id === id && order.step < 3
-          ? { ...order, step: order.step + 1 }
+          ? {
+              ...order,
+              step: order.step + 1,
+            }
           : order
       )
     );
   };
 
-  // Clear served orders
+  // Preserve the existing admin-only local list action.
   const clearServed = () => {
-    const remainingOrders = orders.filter((order) => order.step < 3 && order.statusLabel !== "Cancelled");
-    setOrders(remainingOrders);
-    try {
-      saveOrderReferences(remainingOrders);
-    } catch {
-      setOrdersError("Order history could not be updated in this browser.");
-    }
-  };
-
-  // Update menu
-  const updateMenuItem = (id, changes) => {
-    setMenuItems((old) =>
-      old.map((item) =>
-        item.id === id ? { ...item, ...changes } : item
+    setOrders(
+      orders.filter(
+        (order) => order.step < 3 && order.statusLabel !== "Cancelled"
       )
     );
   };
 
-  const deleteMenuItem = (id) => {
+  // Clear terminal orders from this active customer session.
+  const clearCustomerServed = async () => {
+    const sessionId = readTableSession(selectedRestaurantId, table);
+    if (!selectedRestaurant || !selectedRestaurantId || !sessionId) {
+      setMessage("Unable to clear orders: the active table session is unavailable.");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(selectedRestaurant)}/orders/clear-served`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tableNumber: table, sessionId }),
+        }
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to clear served orders.");
+      }
+
+      orders
+        .filter((order) =>
+          ["Served", "Completed", "Cancelled"].includes(order.sourceStatus)
+        )
+        .forEach((order) => customerHiddenOrderIds.current.add(order.orderId));
+      setOrders((current) =>
+        current.filter(
+          (order) =>
+            !["Served", "Completed", "Cancelled"].includes(order.sourceStatus)
+        )
+      );
+      setMessage("Served orders cleared.");
+    } catch (error) {
+      setMessage(error.message || "Unable to clear served orders.");
+    }
+  };
+
+  // ---- Admin menu management (stored in MongoDB Atlas) ----
+  const ADMIN_MENU_URL = `${API_BASE_URL}/api/admin/menu-items`;
+  const isMongoId = (value) => /^[a-f\d]{24}$/i.test(String(value));
+
+  // Only send fields the API accepts. `image` is sent only when the admin changed it.
+  const toMenuPayload = (food) => {
+    const payload = {};
+    ["name", "category", "description", "price", "available", "customizationEnabled"].forEach((key) => {
+      if (food[key] !== undefined) payload[key] = food[key];
+    });
+    if (food.imageChanged) payload.image = food.img || "";
+    return payload;
+  };
+
+  const menuRequest = async (url, options) => {
+    const response = await fetch(url, {
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.message || "Menu request failed.");
+    return result;
+  };
+
+  // Load the admin's menu (with images) from Atlas.
+  useEffect(() => {
+    if (sessionUser?.role !== "admin") return undefined;
+    let active = true;
+
+    menuRequest(ADMIN_MENU_URL)
+      .then((list) => {
+        if (active && Array.isArray(list) && list.length) {
+          setMenuItems(list.map(normalizeMenuItem));
+        }
+      })
+      .catch((error) => console.error("Unable to load admin menu:", error));
+
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionUser?.role]);
+
+  // Update menu item.
+  const updateMenuItem = async (id, changes) => {
+    if (sessionUser?.role === "admin" && isMongoId(id)) {
+      try {
+        const { item } = await menuRequest(`${ADMIN_MENU_URL}/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify(toMenuPayload(changes)),
+        });
+        setMenuItems((old) =>
+          old.map((entry) => (entry.id === id ? normalizeMenuItem(item) : entry))
+        );
+      } catch (error) {
+        window.alert(error.message);
+      }
+      return;
+    }
     setMenuItems((old) =>
-      old.filter((item) => item.id !== id)
+      old.map((item) => (item.id === id ? { ...item, ...changes } : item))
     );
   };
 
-  const addMenuItem = (item) => {
+  // Delete menu item.
+  const deleteMenuItem = async (id) => {
+    if (sessionUser?.role === "admin" && isMongoId(id)) {
+      try {
+        await menuRequest(`${ADMIN_MENU_URL}/${id}`, { method: "DELETE" });
+      } catch (error) {
+        window.alert(error.message);
+        return;
+      }
+    }
+    setMenuItems((old) => old.filter((item) => item.id !== id));
+  };
+
+  // Add menu item.
+  const addMenuItem = async (item) => {
+    if (sessionUser?.role === "admin") {
+      try {
+        const { item: saved } = await menuRequest(ADMIN_MENU_URL, {
+          method: "POST",
+          body: JSON.stringify(toMenuPayload(item)),
+        });
+        setMenuItems((old) => [...old, normalizeMenuItem(saved)]);
+      } catch (error) {
+        window.alert(error.message);
+      }
+      return;
+    }
     setMenuItems((old) => [...old, item]);
   };
 
-  // Start customer ordering
+  // Start customer ordering.
   const handleStart = (tableNumber) => {
+    setCart([]);
+    setOrders([]);
+    setOrdersError("");
+    previousOrderStatuses.current.clear();
     setTable(tableNumber);
     setOrderError("");
-    setSelectedRestaurant("");
-    setMenuItems(DEFAULT_ITEMS);
-    setMenuLoading(false);
     setMenuLoadError("");
     setPage("menu");
+
+    const { slug } = getUrlParams();
+    if (slug) {
+      if (slug !== selectedRestaurant) setSelectedRestaurantId("");
+      setSelectedRestaurant(slug);
+    }
   };
 
-  // Admin access
-  const openAdmin = () => {
-    setPage(
-      sessionUser && sessionUser.role !== "customer"
-        ? pageForRole(sessionUser.role)
-        : "login"
-    );
+  const handleTableChange = (tableNumber) => {
+    setCart([]);
+    setOrders([]);
+    setOrdersError("");
+    previousOrderStatuses.current.clear();
+    setTable(tableNumber);
   };
 
-  // Restaurant Owner Login
-  const openOwnerLogin = () => {
-    setPage("owner-login");
-  };
-
-  // Logout
+  // Logout Admin or Kitchen Staff.
   const logout = async () => {
     try {
       const response = await fetch(
         `${API_BASE_URL}/api/auth/logout`,
         {
           method: "POST",
-          credentials: "include"
+          credentials: "include",
         }
       );
 
       if (!response.ok) {
-        throw new Error("The server could not end the session.");
+        throw new Error(
+          "The server could not end the session."
+        );
       }
 
       setSessionUser(null);
-      setPage("first");
 
+      // Return to customer menu if opened through a QR URL.
+      setPage(
+        selectedRestaurant ? "menu" : "first"
+      );
     } catch (error) {
-      setMessage(error.message || "Unable to sign out.");
+      setMessage(
+        error.message || "Unable to sign out."
+      );
     }
   };
 
@@ -440,37 +979,138 @@ function App() {
 
   let screen;
 
-  // Registration
-  if (page === "register") {
+  // Admin and Kitchen Staff login selection.
+  if (page === "login-options") {
     screen = (
-      <RegistrationPage
-        ownerMode={registrationOwnerMode}
-        onSuccess={(user) => {
-          setSessionUser(user);
-          setPage(pageForRole(user.role));
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "24px",
+          background: "#fff8f0",
+          boxSizing: "border-box",
         }}
-        onBack={() =>
-          setPage(
-            registrationCustomerMode
-              ? "customer-login"
-              : registrationOwnerMode
-              ? "owner-login"
-              : "login"
-          )
-        }
-      />
+      >
+        <div
+          style={{
+            width: "100%",
+            maxWidth: "420px",
+            padding: "36px 28px",
+            borderRadius: "20px",
+            background: "#ffffff",
+            boxShadow: "0 12px 35px rgba(0,0,0,0.10)",
+            textAlign: "center",
+            boxSizing: "border-box",
+          }}
+        >
+          <h1
+            style={{
+              color: "#0f4125",
+              margin: "0 0 8px",
+            }}
+          >
+            DineConnect
+          </h1>
+
+          <p
+            style={{
+              color: "#777",
+              margin: "0 0 28px",
+            }}
+          >
+            Select your login type
+          </p>
+
+          <button
+            type="button"
+            style={loginChoiceButtonStyle}
+            onClick={() => setPage("kitchen-login")}
+            onMouseEnter={(event) => {
+              event.currentTarget.style.background =
+                "#0f4125";
+              event.currentTarget.style.color =
+                "#ffffff";
+            }}
+            onMouseLeave={(event) => {
+              event.currentTarget.style.background =
+                "#ffffff";
+              event.currentTarget.style.color =
+                "#0f4125";
+            }}
+            onFocus={(event) => {
+              event.currentTarget.style.background =
+                "#0f4125";
+              event.currentTarget.style.color =
+                "#ffffff";
+            }}
+            onBlur={(event) => {
+              event.currentTarget.style.background =
+                "#ffffff";
+              event.currentTarget.style.color =
+                "#0f4125";
+            }}
+          >
+            Login as Kitchen Staff
+          </button>
+
+          <button
+            type="button"
+            style={loginChoiceButtonStyle}
+            onClick={() => setPage("login")}
+            onMouseEnter={(event) => {
+              event.currentTarget.style.background =
+                "#0f4125";
+              event.currentTarget.style.color =
+                "#ffffff";
+            }}
+            onMouseLeave={(event) => {
+              event.currentTarget.style.background =
+                "#ffffff";
+              event.currentTarget.style.color =
+                "#0f4125";
+            }}
+            onFocus={(event) => {
+              event.currentTarget.style.background =
+                "#0f4125";
+              event.currentTarget.style.color =
+                "#ffffff";
+            }}
+            onBlur={(event) => {
+              event.currentTarget.style.background =
+                "#ffffff";
+              event.currentTarget.style.color =
+                "#0f4125";
+            }}
+          >
+            Login as Admin
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPage("first")}
+            style={{
+              marginTop: "22px",
+              padding: "9px 16px",
+              border: "none",
+              background: "transparent",
+              color: "#666666",
+              fontSize: "14px",
+              cursor: "pointer",
+            }}
+          >
+            ← Back to Home
+          </button>
+        </div>
+      </div>
     );
   }
 
-  // Login and dashboards
+  // Admin and Kitchen Staff login.
   else if (
     page === "login" ||
-    page === "customer-login" ||
-    page === "owner-login" ||
-    page === "admin" ||
-    page === "owner" ||
-    page === "management" ||
-    page === "kitchen"
+    page === "kitchen-login"
   ) {
     if (sessionUser?.role === "admin") {
       screen = (
@@ -485,73 +1125,96 @@ function App() {
           onLogout={logout}
         />
       );
-    }
-
-    else if (sessionUser?.role === "owner") {
-      screen = (
-        <OwnerDashboard
-          user={sessionUser}
-          onLogout={logout}
-        />
-      );
-    }
-
-    else if (sessionUser?.role === "manager") {
-      screen = (
-        <ManagerDashboard
-          user={sessionUser}
-          onLogout={logout}
-        />
-      );
-    }
-
-    else if (sessionUser?.role === "kitchen") {
+    } else if (sessionUser?.role === "kitchen") {
       screen = (
         <KitchenDashboard
           user={sessionUser}
           onLogout={logout}
         />
       );
-    }
-
-    else {
+    } else {
       screen = (
         <LoginPage
+          loginRole={
+            page === "kitchen-login"
+              ? "kitchen"
+              : "admin"
+          }
           onSuccess={(user) => {
             setSessionUser(user);
             setPage(pageForRole(user.role));
           }}
-          onBack={() => setPage("first")}
-          onCreateAccount={() => {
-            setRegistrationCustomerMode(
-              page === "customer-login"
-            );
-
-            setRegistrationOwnerMode(
-              page === "owner-login"
-            );
-
-            setPage("register");
-          }}
-          ownerMode={page === "owner-login"}
-          customerMode={page === "customer-login"}
+          onBack={() => setPage("login-options")}
         />
       );
     }
   }
 
-  // Restaurant customer ordering
+  // Admin Dashboard.
+  else if (page === "admin") {
+    if (sessionUser?.role === "admin") {
+      screen = (
+        <ManagementPage
+          orders={orders}
+          menuItems={menuItems}
+          onNextStep={nextStep}
+          onClearServed={clearServed}
+          onUpdateItem={updateMenuItem}
+          onDeleteItem={deleteMenuItem}
+          onAddItem={addMenuItem}
+          onLogout={logout}
+        />
+      );
+    } else {
+      screen = (
+        <LoginPage
+          loginRole="admin"
+          onSuccess={(user) => {
+            setSessionUser(user);
+            setPage(pageForRole(user.role));
+          }}
+          onBack={() => setPage("login-options")}
+        />
+      );
+    }
+  }
+
+  // Kitchen Dashboard.
+  else if (page === "kitchen") {
+    if (sessionUser?.role === "kitchen") {
+      screen = (
+        <KitchenDashboard
+          user={sessionUser}
+          onLogout={logout}
+        />
+      );
+    } else {
+      screen = (
+        <LoginPage
+          loginRole="kitchen"
+          onSuccess={(user) => {
+            setSessionUser(user);
+            setPage(pageForRole(user.role));
+          }}
+          onBack={() => setPage("login-options")}
+        />
+      );
+    }
+  }
+
+  // Restaurant customer ordering.
   else if (page === "tenant-ordering") {
     screen = (
       <TenantOrdering
         restaurantSlug={selectedRestaurant}
         table={table}
+        onSubmitCustomized={submitCustomizedOrder}
         onBack={() => setPage("first")}
       />
     );
   }
 
-  // Order status
+  // Customer order status.
   else if (page === "status") {
     screen = (
       <StatusPage
@@ -560,14 +1223,14 @@ function App() {
         loading={ordersLoading}
         error={ordersError}
         cartCount={cartCount}
-        onClearServed={clearServed}
+        onClearServed={clearCustomerServed}
         onNavigate={setPage}
         onBack={() => setPage("second")}
       />
     );
   }
 
-  // My order
+  // Customer cart.
   else if (page === "order") {
     screen = (
       <OrderPage
@@ -585,7 +1248,7 @@ function App() {
     );
   }
 
-  // Menu
+  // Customer menu.
   else if (page === "menu") {
     screen = (
       <MenuPage
@@ -595,13 +1258,18 @@ function App() {
         loading={menuLoading}
         error={menuLoadError}
         onAdd={addToCart}
+        onSubmitCustomized={(customization) => submitCustomizedOrder({
+          ...customization,
+          tableNumber: table,
+          restaurantSlug: selectedRestaurant,
+        })}
         onNavigate={setPage}
         onBack={() => setPage("first")}
       />
     );
   }
 
-  // Today's specials
+  // Today's specials.
   else if (page === "second") {
     screen = (
       <SecondPage
@@ -611,22 +1279,29 @@ function App() {
         loading={menuLoading}
         error={menuLoadError}
         orderError={orderError}
-        useFallback={!selectedRestaurant}
+        useFallback={!selectedRestaurant || !hasRestaurantMenu}
         onAdd={addToCart}
         onOrderNow={orderNow}
+        onSubmitCustomized={(customization) => submitCustomizedOrder({
+          ...customization,
+          tableNumber: table,
+          restaurantSlug: selectedRestaurant,
+        })}
         onBack={() => setPage("first")}
         onNavigate={setPage}
       />
     );
   }
 
-  // First page
+  // Customer home page.
   else {
     screen = (
       <FirstPage
+        table={table}
+        restaurantSlug={getUrlParams().slug}
+        onTableChange={handleTableChange}
         onStart={handleStart}
-        onAdmin={openAdmin}
-        onOwnerLogin={openOwnerLogin}
+        onLogin={() => setPage("login-options")}
       />
     );
   }

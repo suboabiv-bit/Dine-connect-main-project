@@ -49,6 +49,10 @@ html body #root { width: 100%; max-width: none; margin: 0; padding: 0; }
 .home-table-text p { margin: 4px 0 0; font-size: 15px; font-family: Arial, sans-serif; }
 .home-table-input { width: 52px; font-size: 22px; font-family: inherit; font-weight: 700; text-align: center; border: 2px solid #0f4125; border-radius: 8px; background: white; color: #0f4125; }
 .home-table-change { margin-left: auto; border: none; background: transparent; color: #c27f1a; cursor: pointer; font-size: 13px; font-weight: 700; font-family: Arial, sans-serif; }
+.home-table-list { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; max-width: 520px; margin-bottom: 12px; }
+.home-table-btn { border: 1px solid #0f4125; border-radius: 20px; padding: 8px 12px; background: white; color: #0f4125; font: 600 14px Arial, sans-serif; cursor: pointer; }
+.home-table-btn.active { background: #0f4125; color: white; }
+.home-table-btn.occupied { border-color: #9a9a9a; color: #696969; background: #ededed; cursor: not-allowed; }
 
 /* START ORDERING BUTTON */
 .home-start-button { width: 100%; max-width: 520px; margin-top: 18px; background: #0f4125; color: white; border: none; border-radius: 40px; padding: 18px; font-size: 20px; cursor: pointer; box-shadow: 0 10px 24px rgba(15, 65, 37, 0.35); font-family: Arial, sans-serif; font-weight: 600; transition: transform 0.15s ease, background 0.15s ease; }

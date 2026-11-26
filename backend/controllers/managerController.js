@@ -4,6 +4,8 @@ const Order = require("../models/Order");
 const Restaurant = require("../models/Restaurant");
 
 const ORDER_STATUS = {
+  "Pending Confirmation": "pending-confirmation",
+  Confirmed: "received",
   Pending: "received",
   Received: "received",
   Preparing: "preparing",

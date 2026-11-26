@@ -1173,6 +1173,10 @@
   box-shadow: 0 6px 15px rgba(29, 49, 37, 0.06);
 }
 
+.admin-table-card:disabled {
+  cursor: default;
+}
+
 .admin-table-card.is-occupied {
   background: #fbf8f1;
   border-color: #eee4cf;
@@ -1339,6 +1343,42 @@
   background: #f7f9f6;
   border-radius: 8px;
   font-size: 11px;
+}
+
+.admin-order-restaurant {
+  display: block;
+  margin-top: 3px;
+  color: #849087;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.admin-bill-orders {
+  display: grid;
+  gap: 12px;
+  max-height: 42vh;
+  padding: 16px 0;
+  overflow-y: auto;
+}
+
+.admin-bill-orders section {
+  padding: 12px;
+  background: #f7f9f6;
+  border-radius: 8px;
+}
+
+.admin-bill-orders strong,
+.admin-bill-orders p {
+  display: block;
+  margin: 0 0 6px;
+  color: #526258;
+  font-size: 11px;
+}
+
+.admin-bill-total {
+  padding-top: 12px;
+  border-top: 1px solid #edf0ec;
+  color: #263d30;
 }
 
 .admin-order-modal-close {
@@ -1744,6 +1784,36 @@
     padding: 20px 17px;
   }
 }
+
+
+
+/* STAFF DETAILS */
+.admin-staff-panel {
+  overflow: hidden;
+}
+
+.admin-staff-table {
+  min-width: 1050px;
+}
+
+.admin-staff-table td {
+  vertical-align: middle;
+}
+
+.admin-staff-table .admin-order-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-staff-table .admin-status {
+  white-space: nowrap;
+}
+
+.admin-staff-table .admin-food-icon-action {
+  flex-shrink: 0;
+}
+
 
 @media (prefers-reduced-motion: reduce) {
   .admin-dashboard *,

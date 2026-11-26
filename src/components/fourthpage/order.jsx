@@ -151,7 +151,7 @@ function OrderPage({
               onClick={onPlaceOrder}
               disabled={submitting}
             >
-              {submitting ? "Sending order..." : "Place Order"}
+              {submitting ? "Placing order..." : "Place Order"}
             </button>
 
             <button

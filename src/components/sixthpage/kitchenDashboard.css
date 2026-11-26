@@ -1,0 +1,89 @@
+/* Extra styles for the kitchen dashboard (works together with managementAdmin.css) */
+
+.kitchen-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.kitchen-column {
+  min-width: 0;
+  min-height: 220px;
+  padding: 14px;
+  background: #fff;
+  border: 1px solid rgba(24, 61, 50, 0.06);
+  border-radius: 14px;
+  box-shadow: 0 5px 18px rgba(35, 51, 41, 0.035);
+}
+
+.kitchen-column-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.kitchen-column-empty {
+  margin: 20px 0;
+  color: #99a19b;
+  font-size: 11px;
+  text-align: center;
+}
+
+.kitchen-ticket {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 10px;
+  padding: 12px;
+  background: #f8f9f6;
+  border: 1px solid #e9ede8;
+  border-radius: 10px;
+}
+
+.kitchen-ticket strong {
+  color: #183d32;
+  font-size: 12px;
+}
+
+.kitchen-ticket small {
+  color: #8a948d;
+  font-size: 10px;
+}
+
+.kitchen-ticket p {
+  margin: 0;
+  color: #536057;
+  font-size: 11px;
+}
+
+.kitchen-ticket .admin-button {
+  margin-top: 6px;
+  width: 100%;
+}
+
+.kitchen-notice {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  color: #3e7350;
+  background: #e7f2e8;
+  border-radius: 9px;
+  font-size: 12px;
+}
+
+.admin-muted-text {
+  color: #99a19b;
+  font-size: 10px;
+}
+
+@media (max-width: 1150px) {
+  .kitchen-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .kitchen-board {
+    grid-template-columns: 1fr;
+  }
+}

@@ -5,6 +5,7 @@ const orderSchema = new mongoose.Schema(
     restaurantId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Restaurant",
+      required: true,
       index: true,
     },
 
@@ -16,6 +17,40 @@ const orderSchema = new mongoose.Schema(
     tableNumber: {
       type: String,
       required: true,
+    },
+    tableId: {
+      type: String,
+      default: "",
+    },
+    sessionId: {
+      type: String,
+      default: "",
+      index: true,
+    },
+    sessionClosedAt: {
+      type: Date,
+      default: null,
+    },
+    hiddenForCustomer: {
+      type: Boolean,
+      default: false,
+    },
+    customerClearedAt: {
+      type: Date,
+      default: null,
+    },
+
+    billId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "Bill",
+      default: null,
+      index: true,
+    },
+
+    orderingSessionTokenHash: {
+      type: String,
+      default: "",
+      select: false,
     },
 
     items: [
@@ -37,6 +72,42 @@ const orderSchema = new mongoose.Schema(
         menuItemId: {
           type: mongoose.Schema.Types.ObjectId,
           ref: "FoodItem",
+        },
+        specialId: {
+          type: String,
+          default: "",
+        },
+        portionSize: {
+          type: String,
+          default: "",
+        },
+        patty: {
+          type: String,
+          default: "",
+        },
+        seasoning: {
+          type: String,
+          default: "",
+        },
+        customizations: {
+          type: [{
+            optionId: String,
+            label: String,
+            type: String,
+            value: mongoose.Schema.Types.Mixed,
+            values: [{
+              id: String,
+              label: String,
+              price: Number,
+            }],
+            price: Number,
+          }],
+          default: [],
+        },
+        allergyNote: {
+          type: String,
+          default: "",
+          maxlength: 200,
         },
         addOns: {
           type: [{
@@ -69,8 +140,45 @@ const orderSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["Pending", "Preparing", "Ready", "Completed", "Cancelled", "Received"],
-      default: "Pending",
+      enum: [
+        "Order Received",
+        "Pending Confirmation",
+        "Confirmed",
+        "Pending",
+        "Preparing",
+        "Ready",
+        "Served",
+        "Completed",
+        "Cancelled",
+        "Received",
+      ],
+      default: "Order Received",
+    },
+    estimatedMinutes: {
+      type: Number,
+      min: 1,
+      max: 180,
+      default: null,
+    },
+    confirmedAt: {
+      type: Date,
+      default: null,
+    },
+    estimatedReadyAt: {
+      type: Date,
+      default: null,
+    },
+    readyAt: {
+      type: Date,
+      default: null,
+    },
+    servedAt: {
+      type: Date,
+      default: null,
+    },
+    cancelledAt: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true }

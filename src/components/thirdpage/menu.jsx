@@ -3,6 +3,7 @@ import "./menu.css";
 import "../SecondPage/secondpage.css";
 import { DEFAULT_ITEMS } from "./menu.js";
 import CustomerNavigation from "../CustomerNavigation";
+import CustomizationModal from "../CustomizationModal";
 
 function FoodPhoto({ img, emoji, alt }) {
   const [imageError, setImageError] = useState(false);
@@ -32,10 +33,12 @@ function MenuPage({
   loading = false,
   error = "",
   onAdd,
+  onSubmitCustomized,
   onNavigate,
   onBack,
 }) {
   const [category, setCategory] = useState("All");
+  const [customizeItem, setCustomizeItem] = useState(null);
   const menuFilters = ["All", ...new Set(items.map((item) => item.category).filter(Boolean))];
 
   const shown =
@@ -153,6 +156,22 @@ function MenuPage({
                 >
                   + Add to Order
                 </button>
+                {item.customizationEnabled !== false && (
+                  <button
+                    className="menu-add-button"
+                    type="button"
+                    onClick={() => setCustomizeItem({
+                      customizationId: item.menuItemId || item._id ||
+                        (/^[a-f\d]{24}$/i.test(String(item.id))
+                          ? item.id
+                          : `demo-menu-${item.id}`),
+                      name: item.name,
+                      price: item.price,
+                    })}
+                  >
+                    Customize
+                  </button>
+                )}
 
               </div>
 
@@ -189,6 +208,13 @@ function MenuPage({
 
       </footer>
 
+      {customizeItem && (
+        <CustomizationModal
+          item={customizeItem}
+          onClose={() => setCustomizeItem(null)}
+          onSubmit={onSubmitCustomized}
+        />
+      )}
     </div>
   );
 }

@@ -1,7 +1,272 @@
+* { box-sizing: border-box; }
+
+/* ===== BASE STYLES (re-created, were missing from the recovered copy) ===== */
+
+.mg-page {
+  min-height: 100vh;
+  background: #f6f9f6;
+  color: #26352b;
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.mg-navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 15px 5%;
+  background: #fff;
+  border-bottom: 1px solid #e2eae4;
+  box-shadow: 0 2px 10px rgba(25, 55, 35, 0.04);
+}
+
+.mg-logo {
+  color: #16834a;
+  font-size: 20px;
+  font-weight: 800;
+}
+
+.mg-navbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  color: #4c5c51;
+  font-size: 14px;
+}
+
+.mg-logout-button {
+  padding: 8px 14px;
+  border: 1px solid #dce5de;
+  border-radius: 8px;
+  background: #fff;
+  color: #405448;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mg-logout-button:hover {
+  background: #eef6f0;
+  border-color: #c6d9cb;
+}
+
+.mg-title-area {
+  padding: 34px 5% 6px;
+  text-align: center;
+}
+
+.mg-small-title {
+  margin: 0 0 6px;
+  color: #16834a;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.mg-title {
+  margin: 0;
+  color: #26382c;
+  font-size: 34px;
+  font-weight: 800;
+}
+
+.mg-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 22px 5% 60px;
+}
+
+.mg-error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fdecea;
+  color: #b03a2e;
+  font-size: 13px;
+}
+
+.mg-account-success {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #e3f4e8;
+  color: #16683a;
+  font-size: 13px;
+}
+
+.mg-empty-box {
+  padding: 38px 20px;
+  border: 1px dashed #d3e0d6;
+  border-radius: 13px;
+  background: #fff;
+  color: #7a867e;
+  font-size: 15px;
+  text-align: center;
+}
+
+.mg-order-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border: 1px solid #e2eae4;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(25, 55, 35, 0.04);
+}
+
+.mg-order-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.mg-order-info h4 {
+  margin: 0 0 7px;
+  color: #29392e;
+  font-size: 16px;
+}
+
+.mg-order-info p {
+  margin: 4px 0;
+  color: #748078;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.mg-order-price {
+  color: #16834a;
+  font-weight: 700;
+  text-align: right;
+}
+
+.mg-pill {
+  flex: 0 0 auto;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #eef1ee;
+  color: #5b6b60;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.mg-pill.step1 {
+  background: #fbf1dc;
+  color: #9c7131;
+}
+
+.mg-green-button {
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #16834a;
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.mg-green-button:hover:not(:disabled) {
+  background: #11693b;
+}
+
+.mg-green-button:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.mg-green-button.small {
+  flex: 0 0 auto;
+  padding: 9px 13px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* ===== TODAY'S SUMMARY (kitchen dashboard) ===== */
+
+.mg-stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.mg-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px;
+  border: 1px solid #e2eae4;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(25, 55, 35, 0.04);
+}
+
+.mg-stat-card span {
+  color: #718077;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mg-stat-card strong {
+  color: #16834a;
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.mg-sold-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.mg-sold-table th {
+  padding: 10px 12px;
+  background: #f6f9f6;
+  color: #718077;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mg-sold-table td {
+  padding: 11px 12px;
+  border-bottom: 1px solid #edf0ed;
+  color: #405448;
+  font-size: 14px;
+}
+
+.mg-sold-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.mg-sold-table th:not(:first-child),
+.mg-sold-table td:not(:first-child) {
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .mg-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ===== ORIGINAL STYLES (recovered, unchanged except .mg-box base) ===== */
 
 .mg-box {
   padding: 22px;
   margin-bottom: 20px;
+  border: 1px solid #e2eae4;
+  border-radius: 13px;
+  background: #fff;
+  box-shadow: 0 5px 18px rgba(25, 55, 35, 0.04);
 }
 
 .mg-box h2,

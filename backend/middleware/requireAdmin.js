@@ -1,39 +1,63 @@
-// Lets only a signed-in ADMIN reach the kitchen routes.
-// It reads the login token from the "token" cookie (or an Authorization header).
 const jwt = require("jsonwebtoken");
+const User = require("../models/User");
 
-const getTokenFromCookie = (req) => {
-  const raw = req.headers.cookie || "";
-  const found = raw
+const getCookie = (header, name) => {
+  const entry = (header || "")
     .split(";")
     .map((part) => part.trim())
-    .find((part) => part.startsWith("token="));
-  return found ? decodeURIComponent(found.slice("token=".length)) : null;
+    .find((part) => part.startsWith(`${name}=`));
+
+  return entry
+    ? decodeURIComponent(entry.slice(name.length + 1))
+    : "";
 };
 
-module.exports = function requireAdmin(req, res, next) {
-  const header = req.headers.authorization || "";
-  const token =
-    getTokenFromCookie(req) ||
-    (header.startsWith("Bearer ") ? header.slice(7) : null);
+const requireStaffAdmin = async (req, res, next) => {
+  const token = getCookie(
+    req.headers.cookie,
+    "dineconnect_session"
+  );
 
   if (!token) {
-    return res.status(401).json({ message: "Please sign in first." });
+    return res.status(401).json({
+      message: "Please sign in to continue.",
+    });
   }
 
   try {
+    if (!process.env.JWT_SECRET) {
+      return res.status(503).json({
+        message: "Authentication is not configured.",
+      });
+    }
+
     const payload = jwt.verify(token, process.env.JWT_SECRET);
 
     if (payload.role !== "admin") {
-      return res.status(403).json({ message: "Admin access only." });
+      return res.status(403).json({
+        message: "Admin access is required.",
+      });
     }
 
-    req.user = payload;
+    const user = await User.findById(payload.sub);
+
+    if (!user || user.role !== "admin") {
+      return res.status(401).json({
+        message: "Admin account not found.",
+      });
+    }
+
+    req.user = user;
+    req.admin = user;
+    req.owner = user;
+    req.restaurantId = user.restaurantId || null;
+
     next();
   } catch (error) {
-  
-    return res
-      .status(401)
-      .json({ message: "Session expired. Please sign in again." });
+    return res.status(401).json({
+      message: "Session expired. Please sign in again.",
+    });
   }
 };
+
+module.exports = requireStaffAdmin;

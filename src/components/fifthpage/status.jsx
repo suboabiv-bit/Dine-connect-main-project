@@ -1,18 +1,13 @@
 
+import { useEffect, useState } from "react";
 import "../SecondPage/secondpage.css";
 import "./status.css";
 import CustomerNavigation from "../CustomerNavigation";
 
 const rs = (n) => "Rs. " + n.toLocaleString("en-US");
+const INITIAL_CURRENT_TIME = Date.now();
 
 const STEP_NAMES = ["Order Received", "Preparing", "Ready", "Served"];
-
-const STEP_MESSAGES = [
-  "Your order has been received by the kitchen",
-  "The chef is cooking your food",
-  "Ready! A waiter is bringing it to your table",
-  "Served. Enjoy your meal!",
-];
 
 function StatusPage({
   table,
@@ -20,11 +15,17 @@ function StatusPage({
   loading = false,
   error = "",
   cartCount,
-  onNextStep,
   onClearServed,
   onNavigate,
   onBack,
 }) {
+  const [currentTime, setCurrentTime] = useState(INITIAL_CURRENT_TIME);
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const totalAmount = orders.reduce((sum, o) => sum + (o.totalAmount ?? o.price * o.qty), 0);
   const inKitchen = orders.filter((o) => o.step < 3).length;
   const servedCount = orders.filter((order) => order.step === 3 && order.statusLabel !== "Cancelled").length;
@@ -109,6 +110,34 @@ function StatusPage({
                   {o.restaurantName && (
                     <p className="status-order-small">{o.restaurantName}</p>
                   )}
+                  <p className="status-order-small">
+                    {o.statusLabel === "Cancelled"
+                      ? "Sorry, your order was cancelled. Please contact the staff."
+                      : o.statusLabel === "Served"
+                        ? "Enjoy your meal!"
+                        : o.statusLabel === "Ready"
+                          ? "Your order is ready! It will be served to your table shortly."
+                          : o.statusLabel === "Preparing"
+                            ? (() => {
+                              if (!o.estimatedReadyAt) {
+                                return "Your order is confirmed! It will be ready in about 15 minutes.";
+                              }
+                              const serverNow = o.serverNow
+                                ? new Date(o.serverNow).getTime() +
+                                  (currentTime - o.serverReceivedAt)
+                                : currentTime;
+                              const minutesLeft = Math.max(
+                                0,
+                                Math.ceil(
+                                  (new Date(o.estimatedReadyAt).getTime() - serverNow) / 60000
+                                )
+                              );
+                              return minutesLeft > 0
+                                ? `Your order is confirmed! It will be ready in about ${o.estimatedMinutes ?? 15} minutes. Ready in ${minutesLeft} min.`
+                                : "Almost ready, thank you for waiting.";
+                            })()
+                            : "We have received your order. Waiting for the kitchen to confirm."}
+                  </p>
                 </div>
 
                 <div className="status-order-right">
@@ -165,21 +194,6 @@ function StatusPage({
                 ))}
               </div>
 
-              
-              <div className="status-order-bottom">
-                <span className="status-order-message">
-                  {o.statusLabel === "Cancelled" ? "This order was cancelled." : STEP_MESSAGES[o.step]}
-                </span>
-
-                {o.step < 3 && onNextStep && (
-                  <button
-                    className="status-demo-button"
-                    onClick={() => onNextStep(o.id)}
-                  >
-                    Skip to next step (demo)
-                  </button>
-                )}
-              </div>
             </div>
           ))}
 

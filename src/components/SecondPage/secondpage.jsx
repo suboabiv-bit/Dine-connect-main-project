@@ -1,6 +1,7 @@
 import { useState } from "react";
 import "./secondpage.css";
 import CustomerNavigation from "../CustomerNavigation";
+import CustomizationModal from "../CustomizationModal";
 
 
 const imageFiles = import.meta.glob("./*.{png,jpg,jpeg,webp}", {
@@ -26,6 +27,9 @@ const fallbackFilters = [
 const fallbackOffers = [
   {
     id: 1,
+    customizationId: "special-offer-submarine-double-feast",
+    menuItemId: "special-offer-submarine-double-feast",
+    customizationEnabled: true,
     category: "Combos",
     emoji: "🍔",
     img: getImage("sub"), 
@@ -39,6 +43,9 @@ const fallbackOffers = [
   },
   {
     id: 2,
+    customizationId: "special-offer-mega-pizza-party-box",
+    menuItemId: "special-offer-mega-pizza-party-box",
+    customizationEnabled: true,
     category: "Chef Specials",
     emoji: "🍕",
     img: getImage("pizza"), 
@@ -52,6 +59,9 @@ const fallbackOffers = [
   },
   {
     id: 3,
+    customizationId: "special-offer-loaded-fries-supreme",
+    menuItemId: "special-offer-loaded-fries-supreme",
+    customizationEnabled: true,
     category: "Happy Hour",
     emoji: "🍟",
     img: getImage("fries"), 
@@ -67,18 +77,10 @@ const fallbackOffers = [
 
 const rs = (n) => "Rs. " + n.toLocaleString("en-US");
 
-// ---------- CUSTOMIZE OPTIONS (change these lists to whatever you want) ----------
-const removeOptions = ["Onion", "Tomato", "Lettuce", "Pickles"];
-
-const extraOptions = [
-  { id: "cheese", name: "Extra Cheese", price: 100 },
-  { id: "patty", name: "Extra Patty", price: 250 },
-  { id: "bacon", name: "Bacon Strips", price: 150 },
-];
-
-const drinkOptions = ["CocaCola", "Lemonade", "Iced Tea", "Water"];
 const fallbackFeaturedCombo = {
   id: "combo",
+  customizationId: "special-burger-combo",
+  menuItemId: "special-burger-combo",
   name: "Special Burger Combo",
   price: 1250,
   emoji: "🍔",
@@ -115,22 +117,20 @@ function SecondPage({
   useFallback = false,
   onAdd,
   onOrderNow,
+  onSubmitCustomized,
   onBack,
   onNavigate,
 }) {
   const [activeFilter, setActiveFilter] = useState("All Offers");
 
-  // customize popup
-  const [showCustomize, setShowCustomize] = useState(false);
-  const [removed, setRemoved] = useState([]); // ingredients to remove
-  const [extras, setExtras] = useState([]); // ids of extras
-  const [drink, setDrink] = useState(drinkOptions[0]);
-  const [note, setNote] = useState("");
+  const [customizeItem, setCustomizeItem] = useState(null);
 
   const offers = useFallback
     ? fallbackOffers
     : items.map((item) => ({
         id: item.id || item._id,
+        customizationId: item.menuItemId || item._id || item.id,
+        customizationEnabled: item.customizationEnabled !== false,
         menuItemId: item.menuItemId || item._id,
         category: item.category || "Menu",
         emoji: item.emoji || "🍽️",
@@ -148,6 +148,9 @@ function SecondPage({
   const featuredCombo = featuredSource
     ? {
         id: featuredSource.id || featuredSource._id,
+        customizationId: featuredSource.customizationId ||
+          featuredSource.menuItemId || featuredSource._id || featuredSource.id,
+        customizationEnabled: featuredSource.customizationEnabled !== false,
         menuItemId: featuredSource.menuItemId || featuredSource._id,
         name: featuredSource.name,
         price: featuredSource.price,
@@ -164,40 +167,7 @@ function SecondPage({
   
   const orderNow = onOrderNow || onAdd;
 
-  // add a name to a list if it is not there, remove it if it is (for checkboxes)
-  const toggleIn = (list, setList, value) =>
-    setList(list.includes(value) ? list.filter((x) => x !== value) : [...list, value]);
-
-  // price = combo price + selected extras
-  const customTotal =
-    (featuredCombo?.price || 0) +
-    extras.reduce(
-      (sum, id) => sum + (extraOptions.find((e) => e.id === id)?.price || 0),
-      0
-    );
-
-  const closeCustomize = () => setShowCustomize(false);
-
-  const addCustomized = () => {
-    onAdd({
-      id: `custom-${featuredCombo.menuItemId}-${extras.join("-")}-${removed.join("-")}-${drink}-${note.trim()}`,
-      menuItemId: featuredCombo?.menuItemId,
-      name: featuredCombo.name,
-      price: customTotal,
-      emoji: featuredCombo?.emoji || "🍽️",
-      addOns: extraOptions.filter((extra) => extras.includes(extra.id)),
-      removedIngredients: removed,
-      drink,
-      specialInstructions: note.trim(),
-    });
-
-    // reset the popup for next time and close it
-    setRemoved([]);
-    setExtras([]);
-    setDrink(drinkOptions[0]);
-    setNote("");
-    closeCustomize();
-  };
+  const openCustomize = (item) => setCustomizeItem(item);
 
   return (
     <div className="sp-page">
@@ -272,13 +242,19 @@ function SecondPage({
               ⚡ Order Now
             </button>
 
-            <button
-              className="sp-btn-light"
-              disabled={!featuredCombo?.menuItemId || loading}
-              onClick={() => setShowCustomize(true)}
-            >
-              Customize
-            </button>
+            {featuredCombo?.customizationEnabled && (
+              <button
+                className="sp-btn-light"
+                onClick={() => openCustomize({
+                  customizationId: featuredCombo.customizationId,
+                  name: featuredCombo.name,
+                  price: featuredCombo.price,
+                  customizationEnabled: featuredCombo.customizationEnabled,
+                })}
+              >
+                Customize
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -331,6 +307,19 @@ function SecondPage({
             >
               ⊕ Add Offer
             </button>
+            {offer.customizationEnabled && (
+              <button
+                className="sp-btn-light wide"
+                onClick={() => openCustomize({
+                  customizationId: offer.customizationId,
+                  name: offer.name,
+                  price: offer.price,
+                  customizationEnabled: offer.customizationEnabled,
+                })}
+              >
+                Customize
+              </button>
+            )}
           </article>
         ))}
         {!loading && error && <p role="alert">{error}</p>}
@@ -353,92 +342,12 @@ function SecondPage({
         </button>
       </footer>
 
-      {/* ---------- CUSTOMIZE POPUP ---------- */}
-      {showCustomize && (
-        <div className="cz-back" onClick={closeCustomize}>
-          <div
-            className="cz-box"
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="cz-head">
-              <h3>Customize {featuredCombo?.name}</h3>
-              <button className="cz-close" onClick={closeCustomize} aria-label="Close">
-                ✕
-              </button>
-            </div>
-
-            <div className="cz-section">
-              <h4>Remove ingredients</h4>
-              <div className="cz-options">
-                {removeOptions.map((item) => (
-                  <label key={item}>
-                    <input
-                      type="checkbox"
-                      checked={removed.includes(item)}
-                      onChange={() => toggleIn(removed, setRemoved, item)}
-                    />
-                    No {item}
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="cz-section">
-              <h4>Add extras</h4>
-              <div className="cz-options">
-                {extraOptions.map((item) => (
-                  <label key={item.id}>
-                    <input
-                      type="checkbox"
-                      checked={extras.includes(item.id)}
-                      onChange={() => toggleIn(extras, setExtras, item.id)}
-                    />
-                    {item.name} <em>+{rs(item.price)}</em>
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="cz-section">
-              <h4>Choose your drink</h4>
-              <div className="cz-options">
-                {drinkOptions.map((item) => (
-                  <label key={item}>
-                    <input
-                      type="radio"
-                      name="combo-drink"
-                      checked={drink === item}
-                      onChange={() => setDrink(item)}
-                    />
-                    {item}
-                  </label>
-                ))}
-              </div>
-            </div>
-
-            <div className="cz-section">
-              <h4>Special note</h4>
-              <textarea
-                placeholder="Example: less spicy, sauce on the side"
-                maxLength={120}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </div>
-
-            <div className="cz-footer">
-              <div className="cz-total">
-                <small>Total</small>
-                <strong>{rs(customTotal)}</strong>
-              </div>
-              <button className="sp-btn" onClick={addCustomized}>
-                Add to Order
-              </button>
-            </div>
-          </div>
-        </div>
+      {customizeItem && (
+        <CustomizationModal
+          item={customizeItem}
+          onClose={() => setCustomizeItem(null)}
+          onSubmit={onSubmitCustomized}
+        />
       )}
     </div>
   );
