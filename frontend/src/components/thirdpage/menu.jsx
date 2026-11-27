@@ -142,24 +142,25 @@ function MenuPage({
                   Rs. {item.price.toLocaleString("en-US")}
                 </strong>
 
-                <button
-                  className="menu-add-button"
-                  onClick={() =>
-                    onAdd({
-                      id: item.id,
-                      menuItemId: item.menuItemId || item._id,
-                      name: item.name,
-                      price: item.price,
-                      emoji: item.emoji,
-                    })
-                  }
-                >
-                  + Add to Order
-                </button>
-                {item.customizationEnabled !== false && (
+                <div className="menu-food-actions">
+                  <button
+                    className="menu-add-button"
+                    onClick={() =>
+                      onAdd({
+                        id: item.id,
+                        menuItemId: item.menuItemId || item._id,
+                        name: item.name,
+                        price: item.price,
+                        emoji: item.emoji,
+                      })
+                    }
+                  >
+                    + Add to Order
+                  </button>
                   <button
                     className="menu-add-button"
                     type="button"
+                    disabled={item.customizationEnabled === false}
                     onClick={() => setCustomizeItem({
                       customizationId: item.menuItemId || item._id ||
                         (/^[a-f\d]{24}$/i.test(String(item.id))
@@ -171,7 +172,7 @@ function MenuPage({
                   >
                     Customize
                   </button>
-                )}
+                </div>
 
               </div>
 

@@ -157,8 +157,15 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
+}
+
+.menu-food-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .menu-food-price {
@@ -168,11 +175,11 @@
 }
 
 .menu-add-button {
-  background: #0f4125;
+  background: #006b3c;
   color: white;
   border: none;
-  padding: 10px 14px;
-  border-radius: 20px;
+  padding: 10px 12px;
+  border-radius: 10px;
   font-size: 10px;
   font-weight: 600;
   cursor: pointer;
@@ -180,8 +187,18 @@
   transition: background 0.2s;
 }
 
-.menu-add-button:hover {
-  background: #17603a;
+.menu-page .menu-add-button {
+  background: #006b3c;
+  color: #fff;
+}
+
+.menu-page .menu-add-button:hover:not(:disabled) {
+  background: #004d2c;
+}
+
+.menu-page .menu-add-button:disabled {
+  opacity: 1;
+  cursor: not-allowed;
 }
 
 
