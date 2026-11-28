@@ -137,6 +137,14 @@ const orderSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    subtotalAmount: {
+      type: Number,
+      default: 0,
+    },
+    serviceCharge: {
+      type: Number,
+      default: 0,
+    },
 
     status: {
       type: String,

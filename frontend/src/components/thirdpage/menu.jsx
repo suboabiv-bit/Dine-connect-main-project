@@ -145,15 +145,16 @@ function MenuPage({
                 <div className="menu-food-actions">
                   <button
                     className="menu-add-button"
-                    onClick={() =>
+                    onClick={() => {
                       onAdd({
                         id: item.id,
                         menuItemId: item.menuItemId || item._id,
                         name: item.name,
                         price: item.price,
                         emoji: item.emoji,
-                      })
-                    }
+                      });
+                      onNavigate("order");
+                    }}
                   >
                     + Add to Order
                   </button>

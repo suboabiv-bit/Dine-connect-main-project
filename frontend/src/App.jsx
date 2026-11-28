@@ -163,6 +163,13 @@ const normalizeMenuItem = (item) => {
   };
 };
 
+const getDemoMenuItems = () =>
+  DEFAULT_ITEMS.map((item) => ({
+    ...item,
+    id: `demo-menu-${item.id}`,
+    menuItemId: `demo-menu-${item.id}`,
+  }));
+
 // Only two staff login roles.
 const pageForRole = (role) => {
   if (role === "admin") return "admin";
@@ -220,7 +227,7 @@ function App() {
   const previousOrderStatuses = useRef(new Map());
   const customerHiddenOrderIds = useRef(new Set());
 
-  const [menuItems, setMenuItems] = useState(DEFAULT_ITEMS);
+  const [menuItems, setMenuItems] = useState(getDemoMenuItems);
   const [hasRestaurantMenu, setHasRestaurantMenu] = useState(false);
   const [menuLoading, setMenuLoading] = useState(true);
   const [menuLoadError, setMenuLoadError] = useState("");
@@ -338,11 +345,7 @@ function App() {
 
         if (!list.length) {
           setHasRestaurantMenu(false);
-          setMenuItems(DEFAULT_ITEMS.map((item) => ({
-            ...item,
-            id: `demo-menu-${item.id}`,
-            menuItemId: `demo-menu-${item.id}`,
-          })));
+          setMenuItems(getDemoMenuItems());
           setMenuLoadError(
             "This restaurant has no menu items yet."
           );
@@ -355,11 +358,7 @@ function App() {
       .catch((error) => {
         if (active) {
           setHasRestaurantMenu(false);
-          setMenuItems(DEFAULT_ITEMS.map((item) => ({
-            ...item,
-            id: `demo-menu-${item.id}`,
-            menuItemId: `demo-menu-${item.id}`,
-          })));
+          setMenuItems(getDemoMenuItems());
           setMenuLoadError(
             error.message || "Unable to load the menu."
           );
@@ -479,12 +478,12 @@ function App() {
       if (existingItem) {
         return old.map((i) =>
           i.id === item.id
-            ? { ...i, qty: i.qty + 1 }
+            ? { ...i, qty: i.qty + (item.qty || 1) }
             : i
         );
       }
 
-      return [...old, { ...item, qty: 1 }];
+      return [...old, { ...item, qty: item.qty || 1 }];
     });
 
     setMessage(
@@ -492,76 +491,9 @@ function App() {
     );
   };
 
-  const submitCustomizedOrder = async (customization) => {
-    let restaurantSlug = customization.restaurantSlug || selectedRestaurant;
-    let restaurantId = selectedRestaurantId;
-    const tableNumber = customization.tableNumber || table;
-
-    if (!restaurantSlug || !restaurantId) {
-      const response = await fetch(`${API_BASE_URL}/api/public/default-restaurant`);
-      const result = await response.json();
-      if (!response.ok || !result.restaurant?.id || !result.restaurant?.slug) {
-        throw new Error(
-          result.message ||
-            restaurantResolutionError ||
-            "A restaurant could not be identified. Please scan a restaurant QR code or try again."
-        );
-      }
-      restaurantSlug = result.restaurant.slug;
-      restaurantId = String(result.restaurant.id);
-      setSelectedRestaurant(restaurantSlug);
-      setSelectedRestaurantId(restaurantId);
-    }
-
-    const orderingSessionToken = readTableSession(restaurantId, tableNumber);
-    const response = await fetch(
-      `${API_BASE_URL}/api/customized-orders`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...customization,
-          restaurantId,
-          restaurantSlug,
-          tableNumber,
-          ...(orderingSessionToken ? { sessionId: orderingSessionToken } : {}),
-          ...(orderingSessionToken ? { orderingSessionToken } : {}),
-        }),
-      }
-    );
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.message || "Unable to add the customized order.");
-    }
-
-    if (result.sessionId || result.orderingSessionToken) {
-      try {
-        saveTableSession(
-          restaurantId,
-          tableNumber,
-          result.sessionId || result.orderingSessionToken
-        );
-      } catch {
-        setOrdersError("The order was saved, but this browser could not save its table session.");
-      }
-    }
-
-    const placedOrder = normalizeOrder(
-      result.order,
-      result.restaurantSlug || restaurantSlug,
-      result.restaurantName || "",
-      result.serverNow
-    );
-    previousOrderStatuses.current.set(placedOrder.orderId, placedOrder.sourceStatus);
-
-    setOrders((current) => [
-      placedOrder,
-      ...current.filter((order) => order.orderId !== placedOrder.orderId),
-    ]);
-
-    return result;
+  const addCustomizedToCart = (item) => {
+    addToCart(item);
+    setPage("order");
   };
 
   // Submit customer order.
@@ -592,6 +524,12 @@ function App() {
 
     setSubmittingOrder(true);
 
+    const requestUrl =
+      `${API_BASE_URL}/api/public/restaurants/` +
+      `${encodeURIComponent(selectedRestaurant)}/orders`;
+    const requestController = new AbortController();
+    const requestTimeout = setTimeout(() => requestController.abort(), 30000);
+
     try {
       const orderingSessionToken = readTableSession(
         selectedRestaurantId,
@@ -601,9 +539,9 @@ function App() {
       let persistenceWarning = "";
 
       const response = await fetch(
-        `${API_BASE_URL}/api/public/restaurants/` +
-          `${encodeURIComponent(selectedRestaurant)}/orders`,
+        requestUrl,
         {
+          signal: requestController.signal,
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -629,7 +567,11 @@ function App() {
               itemId: item.menuItemId,
               menuItemId: item.menuItemId,
               quantity: item.qty,
-              customizations: item.customizations || [],
+              customizations: (item.customizations || []).map((customization) =>
+                customization.optionId === "quantity"
+                  ? { ...customization, value: item.qty }
+                  : customization
+              ),
               addOns: (item.addOns || []).map(
                 (addOn) =>
                   typeof addOn === "string"
@@ -646,22 +588,24 @@ function App() {
         }
       );
 
-      if (
-        !response.headers
-          .get("content-type")
-          ?.includes("application/json")
-      ) {
+      const responseBody = await response.text();
+      let result;
+      try {
+        result = responseBody ? JSON.parse(responseBody) : {};
+      } catch {
         throw new Error(
-          "The ordering service returned an unexpected response. Please check that it is running and try again."
+          `Order API returned an invalid response (HTTP ${response.status}): ${responseBody.slice(0, 300) || "empty response"}`
         );
       }
 
-      const result = await response.json();
-
       if (!response.ok) {
         throw new Error(
-          result.message || "Unable to place your order."
+          `Order API rejected the request (HTTP ${response.status}): ${result.message || responseBody || "No error details returned."}`
         );
+      }
+
+      if (!result.order?._id) {
+        throw new Error("Order API reported success but did not return a saved order.");
       }
 
       if (result.sessionId || result.orderingSessionToken) {
@@ -699,10 +643,21 @@ function App() {
       setMessage("Order placed successfully");
       setPage("status");
     } catch (error) {
-      console.error("Unable to place customer order:", error);
-      setOrderError("");
-      setMessage("Could not place order. Please try again.");
+      console.error("Unable to place customer order:", {
+        url: requestUrl,
+        name: error.name,
+        message: error.message,
+        error,
+      });
+      setOrderError(
+        error.name === "AbortError"
+          ? "The order request timed out after 30 seconds. Please check the backend and try again."
+          : error.message === "Failed to fetch"
+            ? `Unable to reach the ordering service at ${requestUrl}. Check that the backend is running and try again.`
+            : error.message || "Unable to place your order. Please try again."
+      );
     } finally {
+      clearTimeout(requestTimeout);
       setSubmittingOrder(false);
     }
   };
@@ -1208,7 +1163,6 @@ function App() {
       <TenantOrdering
         restaurantSlug={selectedRestaurant}
         table={table}
-        onSubmitCustomized={submitCustomizedOrder}
         onBack={() => setPage("first")}
       />
     );
@@ -1258,11 +1212,7 @@ function App() {
         loading={menuLoading}
         error={menuLoadError}
         onAdd={addToCart}
-        onSubmitCustomized={(customization) => submitCustomizedOrder({
-          ...customization,
-          tableNumber: table,
-          restaurantSlug: selectedRestaurant,
-        })}
+        onSubmitCustomized={addCustomizedToCart}
         onNavigate={setPage}
         onBack={() => setPage("first")}
       />
@@ -1282,11 +1232,7 @@ function App() {
         useFallback={!selectedRestaurant || !hasRestaurantMenu}
         onAdd={addToCart}
         onOrderNow={orderNow}
-        onSubmitCustomized={(customization) => submitCustomizedOrder({
-          ...customization,
-          tableNumber: table,
-          restaurantSlug: selectedRestaurant,
-        })}
+        onSubmitCustomized={addCustomizedToCart}
         onBack={() => setPage("first")}
         onNavigate={setPage}
       />

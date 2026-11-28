@@ -25,7 +25,7 @@ const saveTableSession = (restaurantId, table, token) => {
   localStorage.setItem(TABLE_SESSION_STORAGE_KEY, JSON.stringify(sessions));
 };
 
-function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
+function TenantOrdering({ restaurantSlug, table, onBack }) {
   const { refreshTables } = useTables();
   const [restaurant, setRestaurant] = useState(null);
   const [menu, setMenu] = useState([]);
@@ -113,12 +113,12 @@ function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
   const addItem = (menuItem) => {
     setCart((current) => {
       const existing = current.find(
-        (item) => item.menuItemId === menuItem._id
+        (item) => (item.id || item.menuItemId) === menuItem._id
       );
 
       if (existing) {
         return current.map((item) =>
-          item.menuItemId === menuItem._id
+          (item.id || item.menuItemId) === menuItem._id
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
@@ -127,6 +127,7 @@ function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
       return [
         ...current,
         {
+          id: menuItem._id,
           menuItemId: menuItem._id,
           name: menuItem.name,
           unitPrice: menuItem.price,
@@ -142,7 +143,7 @@ function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
     setCart((current) =>
       current
         .map((item) =>
-          item.menuItemId === menuItemId
+          (item.id || item.menuItemId) === menuItemId
             ? { ...item, quantity }
             : item
         )
@@ -177,10 +178,12 @@ function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
             ...(orderingSessionToken
               ? { orderingSessionToken, sessionId: orderingSessionToken }
               : {}),
-            items: cart.map(({ menuItemId, quantity }) => ({
-              itemId: menuItemId,
-              menuItemId,
-              quantity,
+            items: cart.map((item) => ({
+              itemId: item.menuItemId,
+              menuItemId: item.menuItemId,
+              quantity: item.quantity,
+              customizations: item.customizations || [],
+              specialInstructions: item.specialInstructions || "",
             })),
           }),
         }
@@ -214,22 +217,27 @@ function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
     }
   };
 
-  const submitCustomized = async (customization) => {
-    const result = await onSubmitCustomized({
-      ...customization,
-      tableNumber: table,
-      restaurantSlug,
-    });
-    setReceipt(result.order);
-    try {
-      await refreshTables();
-    } catch (submitError) {
-      setStatusError(
-        submitError.message || "Order was placed, but tables could not be refreshed."
-      );
-    }
+  const submitCustomized = (item) => {
+    setCart((current) => {
+      const existing = current.find((entry) => entry.id === item.id);
+      if (existing) {
+        return current.map((entry) =>
+          entry.id === item.id
+            ? { ...entry, quantity: entry.quantity + item.qty }
+            : entry
+        );
+      }
 
-    return result;
+      return [
+        ...current,
+        {
+          ...item,
+          unitPrice: item.price,
+          quantity: item.qty,
+        },
+      ];
+    });
+    setReceipt(null);
   };
 
   return (
@@ -321,7 +329,7 @@ function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
           <h2>My Order</h2>
 
           {cart.map((item) => (
-            <div className="tenant-cart-row" key={item.menuItemId}>
+            <div className="tenant-cart-row" key={item.id || item.menuItemId}>
               <span>
                 {item.name} · Rs. {item.unitPrice.toLocaleString("en-US")}
               </span>
@@ -330,7 +338,7 @@ function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
                 <button
                   type="button"
                   onClick={() =>
-                    changeQuantity(item.menuItemId, item.quantity - 1)
+                    changeQuantity(item.id || item.menuItemId, item.quantity - 1)
                   }
                 >
                   −
@@ -341,7 +349,7 @@ function TenantOrdering({ restaurantSlug, table, onBack, onSubmitCustomized }) {
                 <button
                   type="button"
                   onClick={() =>
-                    changeQuantity(item.menuItemId, item.quantity + 1)
+                    changeQuantity(item.id || item.menuItemId, item.quantity + 1)
                   }
                 >
                   +

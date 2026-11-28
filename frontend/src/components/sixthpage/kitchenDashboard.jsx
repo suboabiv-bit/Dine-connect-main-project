@@ -33,6 +33,26 @@ const PAGE_SUBTITLES = {
 
 const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString("en-US")}`;
 
+const formatCustomizationSnapshot = (item) =>
+  (item.customizations || [])
+    .filter((customization) =>
+      !["quantity", "specialInstructions"].includes(customization.optionId)
+    )
+    .map((customization) => {
+      const selectedValues = (customization.values || [])
+        .map((value) => value.label)
+        .filter(Boolean);
+      const value = selectedValues.length
+        ? selectedValues.join(", ")
+        : Array.isArray(customization.value)
+          ? customization.value.join(", ")
+          : String(customization.value || "").trim();
+
+      return value ? `${customization.label}: ${value}` : "";
+    })
+    .filter(Boolean)
+    .join(" · ");
+
 const itemTotal = (item) => {
   const extras = (item.addOns || []).reduce((total, addOn) => total + Number(addOn.price || 0), 0);
   return (Number(item.price || 0) + extras) * Number(item.quantity || 1);
@@ -190,6 +210,7 @@ function OrdersTable({ orders, onAdvance, onConfirm, confirmingOrderId, estimate
                       {item.removedIngredients?.length > 0 && ` · No ${item.removedIngredients.join(", ")}`}
                       {item.drink && ` · ${item.drink}`}
                       {item.specialInstructions && ` · ${item.specialInstructions}`}
+                      {formatCustomizationSnapshot(item) && ` · ${formatCustomizationSnapshot(item)}`}
                     </span>
                   ))}
                 </div>
@@ -506,7 +527,13 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
                           <strong>#{order.orderNumber} · Table {order.tableNumber}</strong>
                           {orderTime(order) && <small>{orderTime(order)}</small>}
                           {order.items.map((item, index) => (
-                            <p key={`${order._id}-${index}`}>{item.name} × {item.quantity}</p>
+                            <p key={`${order._id}-${index}`}>
+                              {item.name} × {item.quantity}
+                              {item.removedIngredients?.length > 0 && ` · No ${item.removedIngredients.join(", ")}`}
+                              {item.drink && ` · ${item.drink}`}
+                              {item.specialInstructions && ` · ${item.specialInstructions}`}
+                              {formatCustomizationSnapshot(item) && ` · ${formatCustomizationSnapshot(item)}`}
+                            </p>
                           ))}
                           {order.status === "received" && confirmingOrderId === order._id ? (
                             <>

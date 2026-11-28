@@ -5,6 +5,25 @@ import CustomerNavigation from "../CustomerNavigation";
 
 const rs = (n) => "Rs. " + n.toLocaleString("en-US");
 
+const customizationDetails = (customizations = []) =>
+  customizations
+    .filter((customization) =>
+      !["quantity", "specialInstructions"].includes(customization.optionId)
+    )
+    .map((customization) => {
+      const selectedValues = (customization.values || [])
+        .map((value) => value.label)
+        .filter(Boolean);
+      const value = selectedValues.length
+        ? selectedValues.join(", ")
+        : Array.isArray(customization.value)
+          ? customization.value.join(", ")
+          : String(customization.value || "").trim();
+
+      return value ? `${customization.label}: ${value}` : "";
+    })
+    .filter(Boolean);
+
 function OrderPage({
   table,
   cart,
@@ -84,13 +103,15 @@ function OrderPage({
                   {(item.addOns?.length > 0 ||
                     item.removedIngredients?.length > 0 ||
                     item.drink ||
-                    item.specialInstructions) && (
+                    item.specialInstructions ||
+                    item.customizations?.length > 0) && (
                     <p className="order-item-customization">
                       {[
                         ...(item.addOns || []).map((addOn) => `+ ${addOn.name}`),
                         ...(item.removedIngredients || []).map((ingredient) => `No ${ingredient}`),
                         item.drink && `Drink: ${item.drink}`,
                         item.specialInstructions && `Note: ${item.specialInstructions}`,
+                        ...customizationDetails(item.customizations),
                       ].filter(Boolean).join(" · ")}
                     </p>
                   )}

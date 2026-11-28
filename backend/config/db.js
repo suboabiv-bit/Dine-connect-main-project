@@ -24,6 +24,7 @@ const connectDB = async () => {
 
     console.error("MongoDB connection failed:", {
       name: err.name,
+      message: redactCredentials(err.message || "Unknown MongoDB connection error"),
       reason,
     });
     process.exit(1);

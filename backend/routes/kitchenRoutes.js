@@ -25,6 +25,7 @@ const DATABASE_TO_STATUS = {
   Cancelled: "cancelled",
 };
 const STEPS = Object.keys(STATUS_TO_DATABASE);
+const restaurantFilter = (user) => ({ restaurantId: user.restaurantId });
 
 router.use(requireSession, (req, res, next) => {
   if (!ALLOWED_ROLES.includes(req.user.role)) {

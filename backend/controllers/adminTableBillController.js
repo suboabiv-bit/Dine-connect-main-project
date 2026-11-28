@@ -95,7 +95,7 @@ exports.confirmOrder = async (req, res) => {
       });
     }
 
-    if (!["Pending Confirmation", "Order Received"].includes(order.status)) {
+    if (!["Pending Confirmation", "Order Received", "Pending"].includes(order.status)) {
       return res.status(400).json({
         message: "This order cannot be confirmed.",
       });

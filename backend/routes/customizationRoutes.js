@@ -294,7 +294,9 @@ router.post("/customized-orders", async (req, res) => {
     if (!Number.isFinite(unitPrice) || unitPrice < 0) {
       return res.status(400).json({ message: "Customization price is invalid." });
     }
-    const totalAmount = unitPrice * quantity;
+    const subtotalAmount = unitPrice * quantity;
+    const serviceCharge = Math.round(subtotalAmount * 0.1);
+    const totalAmount = subtotalAmount + serviceCharge;
     const lastOrder = await Order.findOne({ restaurantId: item.restaurant._id })
       .sort({ orderNumber: -1 })
       .select("orderNumber");
@@ -330,8 +332,10 @@ router.post("/customized-orders", async (req, res) => {
         specialInstructions: String(valuesById.specialInstructions || "").slice(0, 120),
         allergyNote: String(valuesById.allergyNote || "").slice(0, 200),
       }],
+      subtotalAmount,
+      serviceCharge,
       totalAmount,
-      status: "Order Received",
+      status: "Pending",
     }]);
 
     return res.status(201).json({

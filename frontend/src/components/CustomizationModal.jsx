@@ -10,7 +10,6 @@ function CustomizationModal({ item, onClose, onSubmit }) {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
@@ -20,7 +19,6 @@ function CustomizationModal({ item, onClose, onSubmit }) {
       setLoading(true);
       setCustomization(null);
       setError("");
-      setSuccess("");
 
       try {
         const response = await fetch(
@@ -73,7 +71,6 @@ function CustomizationModal({ item, onClose, onSubmit }) {
 
   const updateOption = (optionId, value) => {
     setError("");
-    setSuccess("");
     setSelectedOptions((current) => {
       const next = { ...current, [optionId]: value };
 
@@ -147,17 +144,51 @@ function CustomizationModal({ item, onClose, onSubmit }) {
 
   const submit = async () => {
     setError("");
-    setSuccess("");
     setSubmitting(true);
 
     try {
-      const result = await onSubmit({
-        itemId: item.customizationId,
-        selectedOptions,
+      const optionSelections = customization.options
+        .filter((option) => selectedOptions[option.id] !== undefined)
+        .map((option) => {
+          const value = selectedOptions[option.id];
+          const choices = option.type === "multi"
+            ? option.choices?.filter((choice) => value.includes(choice.id)) || []
+            : option.type === "single"
+              ? option.choices?.filter((choice) => choice.id === value) || []
+              : [];
+
+          return {
+            optionId: option.id,
+            label: option.label,
+            type: option.type,
+            value,
+            values: choices.map(({ id, label, price }) => ({
+              id,
+              label,
+              price: Number(price || 0),
+            })),
+            price: choices.reduce(
+              (total, choice) => total + Number(choice.price || 0),
+              choices.length ? Number(option.price || 0) : 0
+            ),
+          };
+        });
+      const quantity = quantityOption
+        ? Number(selectedOptions[quantityOption.id] || quantityOption.minimum || 1)
+        : 1;
+      const itemPrice = Math.max(0, customization.basePrice + selectionPrice);
+      const itemId = `${item.customizationId}:${JSON.stringify(selectedOptions)}`;
+
+      await onSubmit({
+        id: itemId,
+        menuItemId: item.customizationId,
+        name: customization.name || item.name,
+        price: itemPrice,
+        qty: quantity,
+        customizations: optionSelections,
+        specialInstructions: String(selectedOptions.specialInstructions || "").trim(),
       });
-      setSuccess(
-        `Order #${result.order.orderNumber} added successfully.`
-      );
+      onClose();
     } catch (submitError) {
       setError(submitError.message || "Unable to add this customized item.");
     } finally {
@@ -201,8 +232,6 @@ function CustomizationModal({ item, onClose, onSubmit }) {
             </button>
           </div>
         )}
-        {success && <p role="status">{success}</p>}
-
         {customization && customization.options
           .filter((option) => option.available !== false)
           .map((option) => (
@@ -305,7 +334,7 @@ function CustomizationModal({ item, onClose, onSubmit }) {
             <button
               className="sp-btn"
               type="button"
-              disabled={loading || submitting || !customization || Boolean(error) || Boolean(success)}
+              disabled={loading || submitting || !customization || Boolean(error)}
               onClick={submit}
             >
               {submitting ? "Adding..." : "Add to Order"}
