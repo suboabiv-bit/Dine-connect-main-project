@@ -1,11 +1,9 @@
 
-import { useEffect, useState } from "react";
 import "../SecondPage/secondpage.css";
 import "./status.css";
 import CustomerNavigation from "../CustomerNavigation";
 
 const rs = (n) => "Rs. " + n.toLocaleString("en-US");
-const INITIAL_CURRENT_TIME = Date.now();
 
 const STEP_NAMES = ["Order Received", "Preparing", "Ready", "Served"];
 
@@ -19,13 +17,6 @@ function StatusPage({
   onNavigate,
   onBack,
 }) {
-  const [currentTime, setCurrentTime] = useState(INITIAL_CURRENT_TIME);
-
-  useEffect(() => {
-    const timer = setInterval(() => setCurrentTime(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
   const totalAmount = orders.reduce((sum, o) => sum + (o.totalAmount ?? o.price * o.qty), 0);
   const inKitchen = orders.filter((o) => o.step < 3).length;
   const servedCount = orders.filter((order) => order.step === 3 && order.statusLabel !== "Cancelled").length;
@@ -57,11 +48,8 @@ function StatusPage({
       {!loading && orders.length === 0 && (
         <div className="status-empty-box">
           <div className="status-empty-icon">🧾</div>
-          <h2>No orders yet</h2>
-          <p>
-            Press an order button on the Menu or Today's Specials page
-            and it will appear here.
-          </p>
+          <h2>No active orders</h2>
+          <p>No active orders. Browse the menu to place one.</p>
           <button className="status-green-button" onClick={() => onNavigate("menu")}>
             Go to Menu
           </button>
@@ -97,7 +85,7 @@ function StatusPage({
 
           
           {orders.map((o) => (
-            <div className="status-order-card" key={o.id}>
+            <div className={"status-order-card" + (o.statusLabel === "Cancelled" ? " cancelled" : "")} key={o.id}>
 
               <div className="status-order-top">
                 <div className="status-order-emoji">{o.emoji}</div>
@@ -112,38 +100,21 @@ function StatusPage({
                   )}
                   <p className="status-order-small">
                     {o.statusLabel === "Cancelled"
-                      ? "Sorry, your order was cancelled. Please contact the staff."
-                      : o.statusLabel === "Served"
-                        ? "Enjoy your meal!"
-                        : o.statusLabel === "Ready"
-                          ? "Your order is ready! It will be served to your table shortly."
-                          : o.statusLabel === "Preparing"
-                            ? (() => {
-                              if (!o.estimatedReadyAt) {
-                                return "Your order is confirmed! It will be ready in about 15 minutes.";
-                              }
-                              const serverNow = o.serverNow
-                                ? new Date(o.serverNow).getTime() +
-                                  (currentTime - o.serverReceivedAt)
-                                : currentTime;
-                              const minutesLeft = Math.max(
-                                0,
-                                Math.ceil(
-                                  (new Date(o.estimatedReadyAt).getTime() - serverNow) / 60000
-                                )
-                              );
-                              return minutesLeft > 0
-                                ? `Your order is confirmed! It will be ready in about ${o.estimatedMinutes ?? 15} minutes. Ready in ${minutesLeft} min.`
-                                : "Almost ready, thank you for waiting.";
-                            })()
-                            : "We have received your order. Waiting for the kitchen to confirm."}
-                  </p>
+                        ? "Sorry, this order was cancelled."
+                        : o.statusLabel === "Served"
+                          ? "Enjoy your meal!"
+                          : o.statusLabel === "Ready"
+                            ? "Your order is ready and will be served shortly."
+                            : o.statusLabel === "Preparing"
+                              ? "Your food is being prepared."
+                              : "We have received your order. Waiting for the kitchen to confirm."}
+                    </p>
                 </div>
 
                 <div className="status-order-right">
                   <div className="status-order-price">{rs(o.totalAmount ?? o.price * o.qty)}</div>
 
-                  <span className={"status-pill " + (o.statusLabel === "Served" ? "served" : "")}>
+                  <span className={"status-pill " + (o.statusLabel === "Served" ? "served" : "") + (o.statusLabel === "Cancelled" ? " cancelled" : "")}>
                     {o.statusLabel || STEP_NAMES[o.step]}
                   </span>
                 </div>

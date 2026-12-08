@@ -13,6 +13,7 @@ import TenantOrdering from "./components/ordering/ordering";
 
 import { API_BASE_URL, apiFetch as fetch } from "./config/api";
 import { DEFAULT_ITEMS } from "./components/thirdpage/menu.js";
+import { io } from "socket.io-client";
 
 const TABLE_SESSION_STORAGE_KEY = "dineconnect_table_sessions";
 
@@ -373,7 +374,7 @@ function App() {
     };
   }, [selectedRestaurant]);
 
-  // Refresh orders from the active session for the selected table.
+  // Keep the customer order status scoped to this table and its active session.
   useEffect(() => {
     if (!selectedRestaurant || !selectedRestaurantId || !table) {
       setOrders([]);
@@ -382,22 +383,19 @@ function App() {
     }
 
     let active = true;
+    const cancellationTimers = new Map();
 
     const loadOrders = async () => {
       try {
         const sessionId = readTableSession(selectedRestaurantId, table);
-        if (!sessionId) {
-          if (active) {
-            setOrders([]);
-            setOrdersLoading(false);
-            setOrdersError("");
-          }
-          return;
-        }
+        const query = new URLSearchParams({
+          table,
+          restaurantId: selectedRestaurantId,
+        });
+        if (sessionId) query.set("sessionId", sessionId);
 
         const response = await fetch(
-          `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(selectedRestaurant)}/orders?` +
-            `tableNumber=${encodeURIComponent(table)}&sessionId=${encodeURIComponent(sessionId)}`
+          `${API_BASE_URL}/api/public/orders?${query}`
         );
         const result = await response.json();
         if (!response.ok) {
@@ -405,16 +403,7 @@ function App() {
         }
         if (!active) return;
 
-        if (result.sessionClosed) {
-          clearTableSession(selectedRestaurantId, table);
-          setOrders([]);
-          setOrdersError("");
-          setOrdersLoading(false);
-          previousOrderStatuses.current.clear();
-          return;
-        }
-
-        const restored = result.orders
+        const restored = (result.orders || [])
           .filter((order) => !customerHiddenOrderIds.current.has(String(order._id)))
           .map((order) =>
             normalizeOrder(
@@ -457,12 +446,75 @@ function App() {
     };
 
     loadOrders();
-
     const timer = setInterval(loadOrders, 5000);
+    let socket;
+
+    if (page === "status") {
+      const sessionId = readTableSession(selectedRestaurantId, table);
+      if (sessionId) {
+        socket = io(API_BASE_URL, { withCredentials: true });
+        socket.on("connect", () => {
+          socket.emit("table:join", {
+            restaurantId: selectedRestaurantId,
+            tableNumber: table,
+            sessionId,
+          });
+        });
+        socket.on("order:updated", (event) => {
+          if (
+            event.restaurantId !== selectedRestaurantId ||
+            event.tableNumber !== table ||
+            event.sessionId !== sessionId
+          ) {
+            return;
+          }
+
+          const statusDetails = {
+            "Order Received": { statusLabel: "Order Received", step: 0 },
+            "Pending Confirmation": { statusLabel: "Order Received", step: 0 },
+            Pending: { statusLabel: "Order Received", step: 0 },
+            Received: { statusLabel: "Order Received", step: 0 },
+            Confirmed: { statusLabel: "Order Received", step: 0 },
+            Preparing: { statusLabel: "Preparing", step: 1 },
+            Ready: { statusLabel: "Ready", step: 2 },
+            Served: { statusLabel: "Served", step: 3 },
+            Completed: { statusLabel: "Served", step: 3 },
+            Cancelled: { statusLabel: "Cancelled", step: 3 },
+          }[event.status];
+          if (!statusDetails) return;
+
+          const orderId = String(event.orderId);
+          previousOrderStatuses.current.set(orderId, event.status);
+          setOrders((current) =>
+            current.map((order) =>
+              order.orderId === orderId
+                ? { ...order, sourceStatus: event.status, ...statusDetails }
+                : order
+            )
+          );
+
+          if (event.status === "Cancelled") {
+            customerHiddenOrderIds.current.add(orderId);
+            const cancellationTimer = window.setTimeout(() => {
+              customerHiddenOrderIds.current.delete(orderId);
+              cancellationTimers.delete(orderId);
+              if (active) loadOrders();
+            }, 5000);
+            cancellationTimers.set(orderId, cancellationTimer);
+          } else {
+            loadOrders();
+          }
+        });
+      }
+    }
 
     return () => {
       active = false;
       clearInterval(timer);
+      socket?.disconnect();
+      cancellationTimers.forEach((cancellationTimer) =>
+        window.clearTimeout(cancellationTimer)
+      );
     };
   }, [selectedRestaurant, selectedRestaurantId, table, page]);
 

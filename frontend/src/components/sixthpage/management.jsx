@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import "./managementAdmin.css";
 import { CATEGORIES, DEFAULT_ITEMS } from "../thirdpage/menu.js";
 import { API_BASE_URL, apiFetch as fetch } from "../../config/api";
+import SalesDetails from "./SalesDetails.jsx";
 
 const MENU_CATEGORIES = [
   "Burgers",
@@ -42,7 +43,6 @@ const NAV_ITEMS = [
   { id: "orders", label: "Live Orders", icon: "orders" },
   { id: "menu", label: "Menu Management", icon: "menu" },
   { id: "specials", label: "Today's Specials", icon: "specials" },
-  { id: "tables", label: "Table Management", icon: "tables" },
   { id: "history", label: "Order History", icon: "history" },
   { id: "sales", label: "Sales Details", icon: "sales" },
   { id: "staff", label: "Staff Details", icon: "staff" },
@@ -105,8 +105,8 @@ function Icon({ name, size = 20 }) {
     orders: <><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" /></>,
     menu: <><path d="M4 5h16M4 12h16M4 19h16" /><path d="M7 5v14" /></>,
     specials: <><path d="m12 3 2.4 5.2 5.7.7-4.2 4 .9 5.7-4.8-2.8-5.1 2.8 1.1-5.7-4.2-4 5.7-.7L12 3Z" /></>,
-    tables: <><rect x="3" y="4" width="18" height="8" rx="2" /><path d="M5 12v8m14-8v8M3 16h18" /></>,
     history: <><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8" /><path d="M3 3v5h5m4-1v5l3 2" /></>,
+    sales: <><path d="M4 19V5m0 14h16" /><path d="m7 15 4-4 3 2 5-6" /></>,
     staff: <><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="10" cy="7" r="4" /><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" /></>,
     bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>,
     close: <><path d="m6 6 12 12M18 6 6 18" /></>,
@@ -472,18 +472,13 @@ function ManagementPage({
   const seenLiveOrderIds = useRef(new Set());
   const hasLoadedLiveOrders = useRef(false);
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [selectedBill, setSelectedBill] = useState(null);
-  const [billLoading, setBillLoading] = useState(false);
-  const [billError, setBillError] = useState("");
   const [editingFood, setEditingFood] = useState(undefined);
   const [editingStaff, setEditingStaff] = useState(undefined);
   const [demoMenu, setDemoMenu] = useState(DEFAULT_ITEMS);
   const [apiOrders, setApiOrders] = useState([]);
   const [apiHistoryOrders, setApiHistoryOrders] = useState([]);
   const [estimatedMinutesByOrder, setEstimatedMinutesByOrder] = useState({});
-  const [apiTables, setApiTables] = useState([]);
   const [ordersLoaded, setOrdersLoaded] = useState(false);
-  const [tablesLoaded, setTablesLoaded] = useState(false);
   const [adminDataError, setAdminDataError] = useState("");
   const [actionError, setActionError] = useState("");
   const [specialIds, setSpecialIds] = useState([1, 3, 5]);
@@ -498,7 +493,7 @@ function ManagementPage({
     let active = true;
 
     const refreshAdminData = async () => {
-      const [ordersResult, historyResult, tablesResult] = await Promise.allSettled([
+      const [ordersResult, historyResult] = await Promise.allSettled([
         fetch(`${API_BASE_URL}/api/admin/orders`, { credentials: "include" }).then(async (response) => {
           const result = await response.json();
           if (!response.ok) throw new Error(result.message || "Unable to load admin orders.");
@@ -511,11 +506,6 @@ function ManagementPage({
           return Array.isArray(result) ? result : result.orders || [];
         }),
 
-        fetch(`${API_BASE_URL}/api/admin/tables`, { credentials: "include" }).then(async (response) => {
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.message || "Unable to load table status.");
-          return result.tables || [];
-        }),
       ]);
 
       if (!active) return;
@@ -559,12 +549,7 @@ function ManagementPage({
         setOrdersLoaded(true);
       }
 
-      if (tablesResult.status === "fulfilled") {
-        setApiTables(tablesResult.value);
-        setTablesLoaded(true);
-      }
-
-      const errors = [ordersResult, historyResult, tablesResult]
+      const errors = [ordersResult, historyResult]
         .filter((result) => result.status === "rejected")
         .map((result) => result.reason?.message)
         .filter(Boolean);
@@ -596,10 +581,6 @@ function ManagementPage({
     { label: "Ready to Serve", count: normalizedOrders.filter((order) => order.status === "Ready").length, icon: "plate" },
     { label: "Completed Today", count: normalizedOrders.filter((order) => order.status === "Completed").length, icon: "check" },
   ];
-
-  const tables = tablesLoaded
-    ? apiTables.map((table) => ({ ...table, number: table.tableNumber }))
-    : [];
 
   const selectPage = (nextPage) => {
     setPage(nextPage);
@@ -710,114 +691,9 @@ function ManagementPage({
         throw new Error(result.message || "Unable to confirm order.");
       }
 
-      await Promise.all([refreshOrders(), refreshTables()]);
-
-      if (selectedBill?.id) {
-        await refreshBill(selectedBill.id);
-      }
+      await refreshOrders();
     } catch (error) {
       setActionError(error.message || "Unable to confirm order.");
-    }
-  };
-
-  const refreshTables = async () => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/tables`, { credentials: "include" });
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.message || "Unable to refresh table status.");
-    }
-
-    setApiTables(result.tables || []);
-    setTablesLoaded(true);
-  };
-
-  const openBill = async (billId) => {
-    if (!billId) return;
-
-    setBillLoading(true);
-    setBillError("");
-    setSelectedBill(null);
-
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/admin/bills/${encodeURIComponent(billId)}`, {
-        credentials: "include",
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "Unable to load the table bill.");
-      }
-
-      setSelectedBill(result.bill);
-    } catch (error) {
-      setBillError(error.message || "Unable to load the table bill.");
-    } finally {
-      setBillLoading(false);
-    }
-  };
-
-  const refreshBill = async (billId) => {
-    const response = await fetch(`${API_BASE_URL}/api/admin/bills/${encodeURIComponent(billId)}`, {
-      credentials: "include",
-    });
-
-    const result = await response.json();
-
-    if (!response.ok) {
-      throw new Error(result.message || "Unable to refresh the bill.");
-    }
-
-    setSelectedBill(result.bill);
-  };
-
-  const recordPayment = async () => {
-    if (!selectedBill) return;
-
-    setBillError("");
-
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/admin/bills/${encodeURIComponent(selectedBill.id)}/payment`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount: selectedBill.totalAmount }),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "Unable to record payment.");
-      }
-
-      await refreshBill(selectedBill.id);
-    } catch (error) {
-      setBillError(error.message || "Unable to record payment.");
-    }
-  };
-
-  const closeBill = async () => {
-    if (!selectedBill) return;
-
-    setBillError("");
-
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/admin/bills/${encodeURIComponent(selectedBill.id)}/close`, {
-        method: "POST",
-        credentials: "include",
-      });
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        throw new Error(result.message || "Unable to close bill.");
-      }
-
-      setSelectedBill(null);
-      await refreshTables();
-    } catch (error) {
-      setBillError(error.message || "Unable to close bill.");
     }
   };
 
@@ -999,8 +875,8 @@ function ManagementPage({
                   {page === "orders" && "Keep every order moving smoothly from kitchen to table."}
                   {page === "menu" && "Manage dishes, prices and availability for your menu."}
                   {page === "specials" && "Keep today's featured dishes ready for your guests."}
-                  {page === "tables" && "Check table availability across your dining room."}
                   {page === "history" && "Review orders completed or cancelled today."}
+                  {page === "sales" && "Track confirmed sales and order performance."}
                   {page === "staff" && "Manage staff details, salary and employment status."}
                 </p>
               </div>
@@ -1046,10 +922,10 @@ function ManagementPage({
                 </section>
 
                 <section className="admin-welcome-banner">
-                  <span className="admin-welcome-icon"><Icon name="specials" size={23} /></span>
-                  <div><strong>A thoughtful service makes a lasting impression.</strong><p>Keep your team aligned and every table cared for.</p></div>
-                  <button type="button" onClick={() => selectPage("tables")}>
-                    Check tables <Icon name="arrow" size={16} />
+                  <span className="admin-welcome-icon"><Icon name="sales" size={23} /></span>
+                  <div><strong>Keep every service decision informed.</strong><p>Review confirmed orders and track restaurant sales.</p></div>
+                  <button type="button" onClick={() => selectPage("sales")}>
+                    View sales <Icon name="arrow" size={16} />
                   </button>
                 </section>
               </section>
@@ -1164,36 +1040,7 @@ function ManagementPage({
               </section>
             )}
 
-            {page === "tables" && (
-              <section className="admin-panel">
-                <div className="admin-panel-heading">
-                  <div><p className="admin-eyebrow">DINING ROOM</p><h2>Table status</h2></div>
-                  <div className="admin-table-legend"><span><i className="is-available" />Available</span><span><i />Occupied</span></div>
-                </div>
-
-                <div className="admin-tables-grid">
-                  {tables.map((table) => (
-                    <button
-                      key={`${table.restaurantId || "demo"}-${table.number}`}
-                      className={`admin-table-card ${table.status === "Occupied" ? "is-occupied" : ""}`}
-                      type="button"
-                      disabled={!table.activeBill?._id}
-                      onClick={() => openBill(table.activeBill?._id)}
-                      aria-label={`${table.restaurantName ? `${table.restaurantName}, ` : ""}Table ${table.number}, ${table.status}${table.activeBill?._id ? ". View active bill" : ""}`}
-                    >
-                      {table.restaurantName && <span className="admin-table-number">{table.restaurantName}</span>}
-                      <span className="admin-table-number">TABLE</span>
-                      <strong>{table.number}</strong>
-                      <span className="admin-table-status"><i />{table.status}{table.activeBill?._id ? " · View bill" : ""}</span>
-                    </button>
-                  ))}
-                </div>
-
-                {billLoading && <p className="admin-demo-note" role="status">Loading bill details…</p>}
-                {tablesLoaded && !tables.length && <div className="admin-empty-state">No restaurant tables were found.</div>}
-                {!tablesLoaded && <p className="admin-demo-note">Live table availability is loading or unavailable.</p>}
-              </section>
-            )}
+            {page === "sales" && <SalesDetails />}
 
             {page === "history" && (
               <section className="admin-panel">
@@ -1293,17 +1140,6 @@ function ManagementPage({
 
       {selectedOrder && (
         <OrderDetails order={selectedOrder} onClose={() => setSelectedOrder(null)} />
-      )}
-
-      {(selectedBill || billLoading || billError) && (
-        <BillDetails
-          bill={selectedBill}
-          loading={billLoading}
-          error={billError}
-          onClose={() => { setSelectedBill(null); setBillError(""); }}
-          onRecordPayment={recordPayment}
-          onCloseBill={closeBill}
-        />
       )}
 
       {editingFood !== undefined && (
@@ -1514,83 +1350,6 @@ function OrderDetails({ order, onClose }) {
 
         <p><strong>Order total: Rs. {order.totalAmount.toLocaleString("en-US")}</strong></p>
         <button className="admin-button admin-order-modal-close" type="button" onClick={onClose}>Close</button>
-      </section>
-    </div>
-  );
-}
-
-function BillDetails({ bill, loading, error, onClose, onRecordPayment, onCloseBill }) {
-  return (
-    <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <section className="admin-modal admin-order-modal" role="dialog" aria-modal="true" aria-labelledby="bill-details-title">
-        <div className="admin-modal-heading">
-          <div>
-            <p className="admin-eyebrow">ACTIVE TABLE BILL</p>
-            <h2 id="bill-details-title">{bill ? `${bill.restaurantName} · Table ${bill.tableNumber}` : "Table bill"}</h2>
-          </div>
-          <button className="admin-icon-button" type="button" aria-label="Close dialog" onClick={onClose}>
-            <Icon name="close" />
-          </button>
-        </div>
-
-        {loading && <p role="status">Loading bill details…</p>}
-        {error && <p className="admin-form-error" role="alert">{error}</p>}
-
-        {bill && (
-          <>
-            <div className="admin-order-detail-meta">
-              <span>{bill.billStatus}</span>
-              <span>Payment: {bill.paymentStatus}</span>
-            </div>
-
-            <div className="admin-bill-orders">
-              {bill.orders.map((order) => (
-                <section key={order._id}>
-                  <strong>Order #{order.orderNumber} · {order.status}</strong>
-                  {order.items.map((item, index) => {
-                    const extras = (item.addOns || []).reduce((total, addOn) => total + Number(addOn.price || 0), 0);
-
-                    return (
-                      <p key={`${item.name}-${index}`}>
-                        {item.name} × {item.quantity} · Rs. {((item.price + extras) * item.quantity).toLocaleString("en-US")}
-                      </p>
-                    );
-                  })}
-                </section>
-              ))}
-            </div>
-
-            {bill.pendingOrders?.length > 0 && (
-              <p className="admin-form-error" role="status">
-                {bill.pendingOrders.length} order{bill.pendingOrders.length === 1 ? "" : "s"} awaiting admin confirmation; resolve them before payment.
-              </p>
-            )}
-
-            <p className="admin-bill-total"><strong>Total: Rs. {Number(bill.totalAmount).toLocaleString("en-US")}</strong></p>
-
-            {bill.paidAt && <p>Paid {new Date(bill.paidAt).toLocaleString()}</p>}
-
-            <div className="admin-modal-actions">
-              {bill.paymentStatus !== "Paid" && bill.billStatus === "Open" && (
-                <button className="admin-button" type="button" onClick={onRecordPayment} disabled={Boolean(bill.pendingOrders?.length)}>
-                  Record full payment
-                </button>
-              )}
-
-              {bill.paymentStatus === "Paid" && bill.billStatus === "Open" && (
-                <button className="admin-button" type="button" onClick={onCloseBill}>
-                  Close bill and release table
-                </button>
-              )}
-
-              {bill.billStatus === "Closed" && <span>Bill closed; table is available.</span>}
-            </div>
-          </>
-        )}
-
-        {!bill && !loading && (
-          <button className="admin-button admin-order-modal-close" type="button" onClick={onClose}>Close</button>
-        )}
       </section>
     </div>
   );

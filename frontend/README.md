@@ -122,7 +122,8 @@ All API routes are served by the backend.
 | --- | --- |
 | Health and authentication | `GET /api/health`, `POST /api/auth/register-owner`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
 | Public restaurants, tables, and orders | `GET /api/public/default-restaurant`, `GET /api/public/restaurants/:slug/menu`, `GET /api/public/restaurants/:slug/tables`, `POST /api/public/restaurants/:slug/orders`, `GET /api/public/restaurants/:slug/orders/:orderId`, `GET /api/items/:id/customization-options` |
-| Admin orders and table bills | `GET /api/admin/orders`, `POST /api/admin/orders/:orderId/confirm`, `PATCH /api/admin/orders/:orderId/status`, `GET /api/admin/tables`, `GET /api/admin/bills/:billId`, `POST /api/admin/bills/:billId/payment`, `POST /api/admin/bills/:billId/close` |
+| Admin orders and sales | `GET /api/admin/orders`, `POST /api/admin/orders/:orderId/confirm`, `PATCH /api/admin/orders/:orderId/status`, `GET /api/admin/sales/summary`, `GET /api/admin/sales/orders`, `GET /api/admin/sales/daily`, `GET /api/admin/sales/monthly`, `GET /api/admin/sales/events` |
+| Admin bills | `GET /api/admin/bills/:billId`, `POST /api/admin/bills/:billId/payment`, `POST /api/admin/bills/:billId/close` |
 | Owner dashboard | `GET /api/owner/dashboard` |
 | Owner orders | `GET /api/owner/orders`, `GET /api/owner/orders/:orderId`, `PATCH /api/owner/orders/:orderId/status` |
 | Owner menu | `GET|POST /api/owner/food-items`, `PATCH|DELETE /api/owner/food-items/:itemId` |

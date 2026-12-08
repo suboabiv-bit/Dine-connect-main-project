@@ -24,14 +24,12 @@ const NAV_ITEMS = [
 ];
 
 const PAGE_SUBTITLES = {
-  overview: "Today's orders and sales at a glance.",
+  overview: "Today's orders and preparation queue.",
   orders: "Move every order from kitchen to table.",
   status: "See where each order is right now.",
   menu: "Dishes available in your restaurant.",
   support: "Reach the DineConnect team if something is wrong.",
 };
-
-const rupees = (amount) => `Rs. ${Number(amount || 0).toLocaleString("en-US")}`;
 
 const formatCustomizationSnapshot = (item) =>
   (item.customizations || [])
@@ -52,14 +50,6 @@ const formatCustomizationSnapshot = (item) =>
     })
     .filter(Boolean)
     .join(" · ");
-
-const itemTotal = (item) => {
-  const extras = (item.addOns || []).reduce((total, addOn) => total + Number(addOn.price || 0), 0);
-  return (Number(item.price || 0) + extras) * Number(item.quantity || 1);
-};
-
-const orderTotal = (order) =>
-  Number(order.totalAmount) || (order.items || []).reduce((total, item) => total + itemTotal(item), 0);
 
 const orderDate = (order) => order.createdAt || order.orderDate;
 
@@ -121,7 +111,6 @@ function AddFoodModal({ onClose, onSave }) {
   const [draft, setDraft] = useState({
     name: "",
     category: CATEGORIES[0] ?? "",
-    price: "",
     description: "",
     img: "",
     emoji: "🍽️",
@@ -145,11 +134,11 @@ function AddFoodModal({ onClose, onSave }) {
 
   const submit = (event) => {
     event.preventDefault();
-    if (!draft.name.trim() || Number(draft.price) <= 0) {
-      setError("Enter a food name and a price greater than zero.");
+    if (!draft.name.trim()) {
+      setError("Enter a food name.");
       return;
     }
-    onSave({ ...draft, name: draft.name.trim(), price: Number(draft.price) });
+    onSave({ ...draft, name: draft.name.trim() });
   };
 
   return (
@@ -165,7 +154,6 @@ function AddFoodModal({ onClose, onSave }) {
         <form className="admin-food-form" onSubmit={submit}>
           <label>Food name<input value={draft.name} onChange={(event) => update("name", event.target.value)} required /></label>
           <label>Category<select value={draft.category} onChange={(event) => update("category", event.target.value)}>{CATEGORIES.map((category) => <option key={category}>{category}</option>)}</select></label>
-          <label>Price (Rs.)<input type="number" min="1" value={draft.price} onChange={(event) => update("price", event.target.value)} required /></label>
           <div className="admin-form-wide">
             <span>Food photo</span>
             {draft.img && <img src={draft.img} alt="Food preview" style={{ display: "block", width: 140, height: 100, objectFit: "cover", borderRadius: 10, margin: "8px 0" }} />}
@@ -195,7 +183,7 @@ function OrdersTable({ orders, onAdvance, onConfirm, confirmingOrderId, estimate
     <div className="admin-table-scroll">
       <table className="admin-orders-table">
         <thead>
-          <tr><th>Order</th><th>Table</th><th>Food items</th><th>Qty</th><th>Time</th><th>Total</th><th>Status</th><th>Action</th></tr>
+          <tr><th>Order</th><th>Table</th><th>Food items</th><th>Qty</th><th>Time</th><th>Status</th><th>Action</th></tr>
         </thead>
         <tbody>
           {orders.map((order) => (
@@ -217,7 +205,6 @@ function OrdersTable({ orders, onAdvance, onConfirm, confirmingOrderId, estimate
               </td>
               <td>{order.items.reduce((total, item) => total + Number(item.quantity || 1), 0)}</td>
               <td><span className="admin-time-cell"><Icon name="clock" size={15} />{orderTime(order) || "—"}</span></td>
-              <td>{rupees(orderTotal(order))}</td>
               <td><StatusBadge status={order.status} /></td>
               <td>
                 {order.status === "received" && confirmingOrderId === order._id ? (
@@ -379,15 +366,13 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
   // Only orders the admin has confirmed (received → served) count in the kitchen.
   const todayOrders = orders.filter((order) => steps.includes(order.status) && isToday(orderDate(order)));
   const liveOrders = orders.filter((order) => ["received", "preparing", "ready"].includes(order.status));
-  const totalSales = todayOrders.reduce((total, order) => total + orderTotal(order), 0);
   const servedToday = todayOrders.filter((order) => order.status === "served").length;
 
   const soldMap = new Map();
   todayOrders.forEach((order) => {
     (order.items || []).forEach((item) => {
-      const current = soldMap.get(item.name) || { name: item.name, quantity: 0, amount: 0 };
+      const current = soldMap.get(item.name) || { name: item.name, quantity: 0 };
       current.quantity += Number(item.quantity || 1);
-      current.amount += itemTotal(item);
       soldMap.set(item.name, current);
     });
   });
@@ -395,7 +380,6 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
 
   const summary = [
     { label: "Orders Today", count: todayOrders.length, icon: "orders" },
-    { label: "Total Sales", count: rupees(totalSales), icon: "specials" },
     { label: "In Kitchen", count: liveOrders.length, icon: "clock" },
     { label: "Served Today", count: servedToday, icon: "check" },
   ];
@@ -482,17 +466,17 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
                 </section>
                 <section className="admin-panel">
                   <div className="admin-panel-heading">
-                    <div><p className="admin-eyebrow">TODAY</p><h2>Items sold today <span className="admin-heading-count">{itemsSold.length}</span></h2></div>
+                    <div><p className="admin-eyebrow">TODAY</p><h2>Items to prepare <span className="admin-heading-count">{itemsSold.length}</span></h2></div>
                   </div>
                   {itemsSold.length === 0 ? (
                     <div className="admin-empty-state">No items sold yet today.</div>
                   ) : (
                     <div className="admin-table-scroll">
                       <table className="admin-orders-table">
-                        <thead><tr><th>Item</th><th>Qty</th><th>Sales</th></tr></thead>
+                        <thead><tr><th>Item</th><th>Qty</th></tr></thead>
                         <tbody>
                           {itemsSold.map((item) => (
-                            <tr key={item.name}><td>{item.name}</td><td>{item.quantity}</td><td>{rupees(item.amount)}</td></tr>
+                            <tr key={item.name}><td>{item.name}</td><td>{item.quantity}</td></tr>
                           ))}
                         </tbody>
                       </table>
@@ -584,7 +568,7 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
                         <span className={`admin-availability ${food.available === false ? "" : "is-available"}`}><span />{food.available === false ? "Unavailable" : "Available"}</span>
                       </div>
                       <div className="admin-food-details">
-                        <div className="admin-food-title-row"><span className="admin-food-category">{food.category}</span><strong>{rupees(food.price)}</strong></div>
+                        <div className="admin-food-title-row"><span className="admin-food-category">{food.category}</span></div>
                         <h3>{food.name}</h3>
                         <p>{food.description || "Prepared fresh to order."}</p>
                         {(
