@@ -3,17 +3,10 @@ import "./managementAdmin.css";
 import "./kitchenDashboard.css";
 import { CATEGORIES, DEFAULT_ITEMS } from "../thirdpage/menu.js";
 import { API_BASE_URL, apiFetch as fetch } from "../../config/api";
+import { io } from "socket.io-client";
+import KitchenOrdersTable from "./KitchenOrdersTable.jsx";
 
 const steps = ["received", "preparing", "ready", "served"];
-const nextLabel = { received: "Confirm", preparing: "Mark ready", ready: "Mark served" };
-const STATUS_LABELS = {
-  received: "Order Received",
-  preparing: "Preparing",
-  ready: "Ready",
-  served: "Served",
-  "pending-confirmation": "Awaiting admin",
-  cancelled: "Cancelled",
-};
 
 const NAV_ITEMS = [
   { id: "overview", label: "Overview", icon: "overview" },
@@ -29,34 +22,9 @@ const PAGE_SUBTITLES = {
   menu: "Dishes available in your restaurant.",
 };
 
-const formatCustomizationSnapshot = (item) =>
-  (item.customizations || [])
-    .filter((customization) =>
-      !["quantity", "specialInstructions"].includes(customization.optionId)
-    )
-    .map((customization) => {
-      const selectedValues = (customization.values || [])
-        .map((value) => value.label)
-        .filter(Boolean);
-      const value = selectedValues.length
-        ? selectedValues.join(", ")
-        : Array.isArray(customization.value)
-          ? customization.value.join(", ")
-          : String(customization.value || "").trim();
-
-      return value ? `${customization.label}: ${value}` : "";
-    })
-    .filter(Boolean)
-    .join(" · ");
-
 const orderDate = (order) => order.createdAt || order.orderDate;
 
 const isToday = (value) => (value ? new Date(value).toDateString() === new Date().toDateString() : true);
-
-const orderTime = (order) => {
-  const value = orderDate(order);
-  return value ? new Date(value).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
-};
 
 function Icon({ name, size = 20 }) {
   const paths = {
@@ -170,84 +138,12 @@ function AddFoodModal({ onClose, onSave }) {
   );
 }
 
-function StatusBadge({ status }) {
-  const cssName = status === "received" || status === "pending-confirmation" ? "new" : status;
-  return <span className={`admin-status admin-status--${cssName}`}>{STATUS_LABELS[status] ?? status}</span>;
-}
-
-function OrdersTable({ orders, onAdvance, onConfirm, confirmingOrderId, estimatedMinutesByOrder, onEstimateChange, emptyText = "No orders to show." }) {
-  if (!orders.length) return <div className="admin-empty-state">{emptyText}</div>;
-  return (
-    <div className="admin-table-scroll">
-      <table className="admin-orders-table">
-        <thead>
-          <tr><th>Order</th><th>Table</th><th>Food items</th><th>Qty</th><th>Time</th><th>Status</th><th>Action</th></tr>
-        </thead>
-        <tbody>
-          {orders.map((order) => (
-            <tr key={order._id}>
-              <td><strong className="admin-order-number">#{order.orderNumber}</strong></td>
-              <td><span className="admin-table-cell">Table {order.tableNumber}</span></td>
-              <td>
-                <div className="admin-order-items">
-                  {order.items.map((item, index) => (
-                    <span key={`${order._id}-${index}`}>
-                      {item.name} × {item.quantity}
-                      {item.removedIngredients?.length > 0 && ` · No ${item.removedIngredients.join(", ")}`}
-                      {item.drink && ` · ${item.drink}`}
-                      {item.specialInstructions && ` · ${item.specialInstructions}`}
-                      {formatCustomizationSnapshot(item) && ` · ${formatCustomizationSnapshot(item)}`}
-                    </span>
-                  ))}
-                </div>
-              </td>
-              <td>{order.items.reduce((total, item) => total + Number(item.quantity || 1), 0)}</td>
-              <td><span className="admin-time-cell"><Icon name="clock" size={15} />{orderTime(order) || "—"}</span></td>
-              <td><StatusBadge status={order.status} /></td>
-              <td>
-                {order.status === "received" && confirmingOrderId === order._id ? (
-                  <>
-                    <select
-                      className="admin-status-select"
-                      value={estimatedMinutesByOrder[order._id] ?? 15}
-                      aria-label={`Estimated preparation time for order ${order.orderNumber}`}
-                      onChange={(event) => onEstimateChange(order._id, Number(event.target.value))}
-                    >
-                      {[10, 15, 20, 30, 45].map((minutes) => (
-                        <option key={minutes} value={minutes}>{minutes} min</option>
-                      ))}
-                    </select>
-                    <button className="admin-button admin-button--compact" type="button" onClick={() => onConfirm(order, estimatedMinutesByOrder[order._id] ?? 15)}>Confirm</button>
-                  </>
-                ) : nextLabel[order.status]
-                  ? <button className="admin-button admin-button--compact" type="button" onClick={() => order.status === "received" ? onConfirm(order) : onAdvance(order)}>{nextLabel[order.status]}</button>
-                  : <span className="admin-muted-text">Done</span>}
-                {order.status === "preparing" && (
-                  <button
-                    className="admin-button admin-button--compact"
-                    type="button"
-                    disabled={(order.estimatedMinutes ?? 15) >= 180}
-                    onClick={() => onAdvance(order, Math.min(180, (order.estimatedMinutes ?? 15) + 5))}
-                  >
-                    Add 5 min
-                  </button>
-                )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
 function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddItem }) {
   const [page, setPage] = useState("overview");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [orders, setOrders] = useState([]);
-  const [confirmingOrderId, setConfirmingOrderId] = useState("");
-  const [estimatedMinutesByOrder, setEstimatedMinutesByOrder] = useState({});
   const [error, setError] = useState("");
+  const [actionToast, setActionToast] = useState("");
   const [newOrderNotice, setNewOrderNotice] = useState("");
   const [demoMenu, setDemoMenu] = useState(DEFAULT_ITEMS);
   const [addingFood, setAddingFood] = useState(false);
@@ -293,44 +189,112 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
     const timer = setInterval(() => {
       loadOrders().catch((loadError) => setError(loadError.message));
     }, 5000);
+    const socket = io(API_BASE_URL, {
+      withCredentials: true,
+      transports: ["websocket", "polling"],
+    });
+    const refresh = () => loadOrders().catch((loadError) => setError(loadError.message));
+    socket.on("connect", () => {
+      socket.emit("kitchen:join");
+      refresh();
+    });
+    socket.on("order:created", refresh);
+    socket.on("order:updated", refresh);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
     return () => {
       clearTimeout(initialTimer);
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      socket.disconnect();
     };
   }, []);
 
-  const advance = async (order, estimatedMinutes) => {
+  const handleKitchenAction = async (order, action, selectedPrepTime) => {
     setError("");
-    const status = steps[steps.indexOf(order.status) + 1];
-    const response = await fetch(`${API_BASE_URL}/api/kitchen/orders/${order._id}/status`, {
-      method: "PATCH",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        status: estimatedMinutes !== undefined ? "preparing" : status,
-        ...(estimatedMinutes !== undefined ? { estimatedMinutes } : {}),
-      }),
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      setError(result.message || "Unable to update order status.");
-      return;
-    }
-    await loadOrders();
-  };
+    setActionToast("");
+    const now = new Date();
+    const previousOrder = order;
+    const optimisticStatus = {
+      accept: "preparing",
+      extend: "preparing",
+      ready: "ready",
+      served: "served",
+      cancel: "cancelled",
+    }[action];
+    const optimisticFields = action === "accept"
+      ? {
+          prepTimeMinutes: selectedPrepTime,
+          estimatedMinutes: selectedPrepTime,
+          preparingStartedAt: now,
+          estimatedReadyAt: new Date(now.getTime() + selectedPrepTime * 60_000),
+        }
+      : action === "extend"
+        ? {
+            prepTimeMinutes: Number(order.prepTimeMinutes || order.estimatedMinutes || 15) + 5,
+            estimatedMinutes: Number(order.prepTimeMinutes || order.estimatedMinutes || 15) + 5,
+            estimatedReadyAt: new Date(
+              new Date(order.estimatedReadyAt || now).getTime() + 5 * 60_000
+            ),
+          }
+        : {};
 
-  const confirmOrder = (order, estimatedMinutes) => {
-    if (order.status !== "received") return;
-    if (confirmingOrderId !== order._id) {
-      setConfirmingOrderId(order._id);
-      return;
-    }
-    advance(order, estimatedMinutes);
-    setConfirmingOrderId("");
-  };
+    setOrders((current) =>
+      current.map((entry) =>
+        String(entry._id) === String(order._id)
+          ? { ...entry, ...optimisticFields, status: optimisticStatus }
+          : entry
+      )
+    );
 
-  const changeEstimate = (orderId, minutes) => {
-    setEstimatedMinutesByOrder((current) => ({ ...current, [orderId]: minutes }));
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/api/kitchen/orders/${encodeURIComponent(order._id)}/status`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action,
+            ...(action === "accept" ? { prepTimeMinutes: selectedPrepTime } : {}),
+          }),
+        }
+      );
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.message || "Unable to update this order.");
+      }
+
+      setOrders((current) =>
+        current.map((entry) =>
+          String(entry._id) === String(order._id)
+            ? { ...entry, ...result.order }
+            : entry
+        )
+      );
+      setActionToast(
+        action === "extend"
+          ? "Added 5 min"
+          : `Order #${order.orderNumber} ${{
+              accept: "accepted and started",
+              ready: "marked ready",
+              served: "marked served",
+              cancel: "cancelled",
+            }[action]}.`
+      );
+      window.setTimeout(() => setActionToast(""), 3500);
+    } catch (actionError) {
+      setOrders((current) =>
+        current.map((entry) =>
+          String(entry._id) === String(order._id) ? previousOrder : entry
+        )
+      );
+      setError(actionError.message || "Unable to update this order.");
+      return false;
+    }
   };
 
   const selectPage = (nextPage) => {
@@ -420,6 +384,7 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
               <div className="admin-date-chip"><span className="admin-date-dot" />Updated every 5s</div>
             </div>
             {error && <p className="admin-form-error" role="alert">{error}</p>}
+            {actionToast && <p className="kitchen-notice" role="status">{actionToast}</p>}
             {newOrderNotice && <p className="kitchen-notice" role="status">{newOrderNotice}</p>}
 
             {page === "overview" && (
@@ -438,7 +403,12 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
                     <div><p className="admin-eyebrow">KITCHEN FLOOR</p><h2>Recent live orders</h2></div>
                     <button className="admin-text-button" type="button" onClick={() => selectPage("orders")}>All orders <Icon name="arrow" size={16} /></button>
                   </div>
-                  <OrdersTable orders={liveOrders.slice(0, 4)} onAdvance={advance} onConfirm={confirmOrder} confirmingOrderId={confirmingOrderId} estimatedMinutesByOrder={estimatedMinutesByOrder} onEstimateChange={changeEstimate} emptyText="No orders received." />
+                  <KitchenOrdersTable
+                    orders={liveOrders}
+                    onAction={handleKitchenAction}
+                    limit={4}
+                    emptyText="No orders received."
+                  />
                 </section>
                 <section className="admin-panel">
                   <div className="admin-panel-heading">
@@ -465,68 +435,26 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
             {page === "orders" && (
               <section className="admin-panel">
                 <div className="admin-panel-heading">
-                  <div><p className="admin-eyebrow">IN PROGRESS</p><h2>Live orders <span className="admin-heading-count">{liveOrders.length}</span></h2></div>
+                  <div><p className="admin-eyebrow">KITCHEN QUEUE</p><h2>Orders <span className="admin-heading-count">{orders.length}</span></h2></div>
                 </div>
-                <OrdersTable orders={liveOrders} onAdvance={advance} onConfirm={confirmOrder} confirmingOrderId={confirmingOrderId} estimatedMinutesByOrder={estimatedMinutesByOrder} onEstimateChange={changeEstimate} emptyText="No orders received." />
+                <KitchenOrdersTable
+                  orders={orders}
+                  onAction={handleKitchenAction}
+                  emptyText="No orders received."
+                />
               </section>
             )}
 
             {page === "status" && (
-              <section className="kitchen-board">
-                {steps.map((step) => {
-                  const columnOrders = orders.filter((order) => order.status === step);
-                  return (
-                    <div className="kitchen-column" key={step}>
-                      <div className="kitchen-column-head">
-                        <StatusBadge status={step} />
-                        <span className="admin-heading-count">{columnOrders.length}</span>
-                      </div>
-                      {columnOrders.length === 0 && <p className="kitchen-column-empty">No orders</p>}
-                      {columnOrders.map((order) => (
-                        <article className="kitchen-ticket" key={order._id}>
-                          <strong>#{order.orderNumber} · Table {order.tableNumber}</strong>
-                          {orderTime(order) && <small>{orderTime(order)}</small>}
-                          {order.items.map((item, index) => (
-                            <p key={`${order._id}-${index}`}>
-                              {item.name} × {item.quantity}
-                              {item.removedIngredients?.length > 0 && ` · No ${item.removedIngredients.join(", ")}`}
-                              {item.drink && ` · ${item.drink}`}
-                              {item.specialInstructions && ` · ${item.specialInstructions}`}
-                              {formatCustomizationSnapshot(item) && ` · ${formatCustomizationSnapshot(item)}`}
-                            </p>
-                          ))}
-                          {order.status === "received" && confirmingOrderId === order._id ? (
-                            <>
-                              <select
-                                className="admin-status-select"
-                                value={estimatedMinutesByOrder[order._id] ?? 15}
-                                aria-label={`Estimated preparation time for order ${order.orderNumber}`}
-                                onChange={(event) => changeEstimate(order._id, Number(event.target.value))}
-                              >
-                                {[10, 15, 20, 30, 45].map((minutes) => (
-                                  <option key={minutes} value={minutes}>{minutes} min</option>
-                                ))}
-                              </select>
-                              <button className="admin-button admin-button--compact" type="button" onClick={() => confirmOrder(order, estimatedMinutesByOrder[order._id] ?? 15)}>Confirm</button>
-                            </>
-                          ) : nextLabel[order.status] ? (
-                            <button className="admin-button admin-button--compact" type="button" onClick={() => order.status === "received" ? confirmOrder(order) : advance(order)}>{nextLabel[order.status]}</button>
-                          ) : null}
-                          {order.status === "preparing" && (
-                            <button
-                              className="admin-button admin-button--compact"
-                              type="button"
-                              disabled={(order.estimatedMinutes ?? 15) >= 180}
-                              onClick={() => advance(order, Math.min(180, (order.estimatedMinutes ?? 15) + 5))}
-                            >
-                              Add 5 min
-                            </button>
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                  );
-                })}
+              <section className="admin-panel">
+                <div className="admin-panel-heading">
+                  <div><p className="admin-eyebrow">LIVE KITCHEN BOARD</p><h2>Order status <span className="admin-heading-count">{orders.length}</span></h2></div>
+                </div>
+                <KitchenOrdersTable
+                  orders={orders}
+                  onAction={handleKitchenAction}
+                  emptyText="No orders to show."
+                />
               </section>
             )}
 

@@ -94,7 +94,9 @@ const normalizeOrder = (
     totalAmount: order.totalAmount,
     sourceStatus: order.status,
     estimatedMinutes: order.estimatedMinutes ?? null,
+    prepTimeMinutes: order.prepTimeMinutes ?? order.estimatedMinutes ?? null,
     confirmedAt: order.confirmedAt ?? null,
+    preparingStartedAt: order.preparingStartedAt ?? null,
     estimatedReadyAt: order.estimatedReadyAt ?? null,
     readyAt: order.readyAt ?? null,
     serverNow,
@@ -397,6 +399,7 @@ function App() {
 
     let active = true;
     const cancellationTimers = new Map();
+    let socket;
 
     const loadOrders = async () => {
       try {
@@ -459,13 +462,20 @@ function App() {
     };
 
     loadOrders();
-    const timer = setInterval(loadOrders, 5000);
-    let socket;
-
+    const timer = setInterval(() => {
+      if (!socket?.connected) loadOrders();
+    }, 5000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") loadOrders();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
     if (page === "status") {
       const sessionId = readTableSession(selectedRestaurantId, table);
       if (sessionId) {
-        socket = io(API_BASE_URL, { withCredentials: true });
+        socket = io(API_BASE_URL, {
+          withCredentials: true,
+          transports: ["websocket", "polling"],
+        });
         activeSocket.current = socket;
         socket.on("connect", () => {
           socket.emit("table:join", {
@@ -473,6 +483,7 @@ function App() {
             tableNumber: table,
             sessionId,
           });
+          loadOrders();
         });
         socket.on("order:updated", (event) => {
           if (
@@ -502,7 +513,15 @@ function App() {
           setOrders((current) =>
             current.map((order) =>
               order.orderId === orderId
-                ? { ...order, sourceStatus: event.status, ...statusDetails }
+                ? {
+                    ...order,
+                    sourceStatus: event.status,
+                    estimatedReadyAt: event.estimatedReadyAt,
+                    prepTimeMinutes: event.prepTimeMinutes,
+                    estimatedMinutes: event.prepTimeMinutes,
+                    updatedAt: event.updatedAt,
+                    ...statusDetails,
+                  }
                 : order
             )
           );
@@ -525,6 +544,7 @@ function App() {
     return () => {
       active = false;
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       socket?.disconnect();
       if (activeSocket.current === socket) {
         activeSocket.current = null;
@@ -1142,6 +1162,7 @@ function App() {
     if (sessionUser?.role === "admin") {
       screen = (
         <ManagementPage
+          user={sessionUser}
           orders={orders}
           menuItems={menuItems}
           onNextStep={nextStep}
@@ -1182,6 +1203,7 @@ function App() {
     if (sessionUser?.role === "admin") {
       screen = (
         <ManagementPage
+          user={sessionUser}
           orders={orders}
           menuItems={menuItems}
           onNextStep={nextStep}

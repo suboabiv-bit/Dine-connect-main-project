@@ -4,6 +4,7 @@ import "./managementAdmin.css";
 import { CATEGORIES, DEFAULT_ITEMS } from "../thirdpage/menu.js";
 import { API_BASE_URL, apiFetch as fetch } from "../../config/api";
 import SalesDetails from "./SalesDetails.jsx";
+import { io } from "socket.io-client";
 
 const MENU_CATEGORIES = [
   "Burgers",
@@ -459,6 +460,7 @@ function StaffEditor({ staff, onClose, onSave }) {
 }
 
 function ManagementPage({
+  user,
   menuItems = [],
   onUpdateItem,
   onDeleteItem,
@@ -560,12 +562,28 @@ function ManagementPage({
     refreshAdminData();
 
     const timer = window.setInterval(refreshAdminData, 5000);
+    const socket = io(API_BASE_URL, {
+      withCredentials: true,
+      transports: ["websocket", "polling"],
+    });
+    socket.on("connect", () => {
+      socket.emit("admin:join");
+      refreshAdminData();
+    });
+    socket.on("order:created", refreshAdminData);
+    socket.on("order:updated", refreshAdminData);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshAdminData();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      socket.disconnect();
     };
-  }, []);
+  }, [user?.restaurantId]);
 
   const orderSource = ordersLoaded ? [...apiOrders, ...apiHistoryOrders] : [];
   const normalizedOrders = orderSource.map(normalizeOrder);

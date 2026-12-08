@@ -1,4 +1,5 @@
 
+import { useEffect, useState } from "react";
 import "../SecondPage/secondpage.css";
 import "./status.css";
 import CustomerNavigation from "../CustomerNavigation";
@@ -17,6 +18,17 @@ function StatusPage({
   onNavigate,
   onBack,
 }) {
+  const [now, setNow] = useState(0);
+
+  useEffect(() => {
+    const initialTimer = window.setTimeout(() => setNow(Date.now()), 0);
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(timer);
+    };
+  }, []);
+
   const tableOrders = orders.filter(
     (order) => String(order.tableNumber ?? order.table).trim() === String(table).trim()
   );
@@ -108,7 +120,15 @@ function StatusPage({
                           : o.statusLabel === "Ready"
                             ? "Your order is ready and will be served shortly."
                             : o.statusLabel === "Preparing"
-                              ? "Your food is being prepared."
+                              ? now
+                                ? `Your food is being prepared. Estimated ready in ${Math.max(
+                                  0,
+                                  Math.ceil(
+                                    (new Date(o.estimatedReadyAt || now).getTime() - now) /
+                                      60_000
+                                  )
+                                )} min.`
+                                : "Your food is being prepared."
                               : "We have received your order. Waiting for the kitchen to confirm."}
                     </p>
                 </div>

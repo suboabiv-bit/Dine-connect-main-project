@@ -76,6 +76,136 @@
   font-size: 10px;
 }
 
+.kitchen-orders-table {
+  min-width: 1080px;
+}
+
+.kitchen-order-actions {
+  display: flex;
+  min-width: 170px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.kitchen-action-button,
+.kitchen-cancel-button,
+.kitchen-extend-button {
+  min-height: 44px;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.kitchen-prep-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #536057;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.kitchen-prep-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #69756c;
+  font-size: 11px;
+}
+
+.kitchen-prep-chip {
+  min-width: 37px;
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid #dfe7df;
+  border-radius: 9px;
+  background: #fff;
+  color: #31543a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kitchen-prep-chip.is-selected {
+  border-color: #0f6a35;
+  background: #e5f2e8;
+  color: #0f6a35;
+  box-shadow: inset 0 0 0 1px #0f6a35;
+}
+
+.kitchen-prep-chip:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.kitchen-cancel-button {
+  border: 1px solid #f0c4c0;
+  border-radius: 10px;
+  background: #fff;
+  color: #b42318;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kitchen-extend-button {
+  border: 1px solid #dfe7df;
+  border-radius: 10px;
+  background: #f7faf6;
+  color: #31543a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kitchen-order-actions button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.kitchen-no-action {
+  color: #7d887f;
+  font-size: 11px;
+}
+
+.kitchen-timing-badge {
+  display: inline-flex;
+  width: max-content;
+  padding: 6px 9px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.kitchen-timing-badge.waiting {
+  background: #fff0d6;
+  color: #a45b0a;
+}
+
+.kitchen-timing-badge.countdown {
+  background: #e9f4e9;
+  color: #28613a;
+}
+
+.kitchen-timing-badge.delayed {
+  background: #fde7e7;
+  color: #b42318;
+}
+
+.kitchen-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 7px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: kitchen-spin 0.7s linear infinite;
+}
+
+@keyframes kitchen-spin {
+  to { transform: rotate(360deg); }
+}
+
 @media (max-width: 1150px) {
   .kitchen-board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
