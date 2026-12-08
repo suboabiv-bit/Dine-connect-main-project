@@ -410,10 +410,10 @@ function App() {
         const response = await fetch(
           `${API_BASE_URL}/api/public/orders?${query}`
         );
-        const result = await response.json();
         if (!response.ok) {
-          throw new Error(result.message || "Unable to refresh your order status.");
+          throw new Error("Order status request failed.");
         }
+        const result = await response.json();
         if (!active) return;
 
         const restored = (result.orders || [])
@@ -448,9 +448,9 @@ function App() {
         setOrdersError("");
       } catch (error) {
         if (active) {
+          console.error("Unable to refresh customer order status:", error);
           setOrdersError(
-            error.message ||
-              "Unable to refresh your order status."
+            `We couldn't load orders for Table ${table}. Please try again shortly.`
           );
         }
       } finally {
@@ -817,7 +817,7 @@ function App() {
   const clearCustomerServed = async () => {
     const sessionId = readTableSession(selectedRestaurantId, table);
     if (!selectedRestaurant || !selectedRestaurantId || !sessionId) {
-      setMessage("Unable to clear orders: the active table session is unavailable.");
+      setMessage("This table session is no longer available. Place a new order from the menu.");
       return;
     }
 
@@ -830,9 +830,8 @@ function App() {
           body: JSON.stringify({ tableNumber: table, sessionId }),
         }
       );
-      const result = await response.json();
       if (!response.ok) {
-        throw new Error(result.message || "Unable to clear served orders.");
+        throw new Error("Served orders could not be cleared.");
       }
 
       orders
@@ -848,7 +847,8 @@ function App() {
       );
       setMessage("Served orders cleared.");
     } catch (error) {
-      setMessage(error.message || "Unable to clear served orders.");
+      console.error("Unable to clear served customer orders:", error);
+      setMessage("We couldn't clear served orders just now. Please try again.");
     }
   };
 

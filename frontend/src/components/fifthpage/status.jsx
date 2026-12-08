@@ -17,9 +17,13 @@ function StatusPage({
   onNavigate,
   onBack,
 }) {
-  const totalAmount = orders.reduce((sum, o) => sum + (o.totalAmount ?? o.price * o.qty), 0);
-  const inKitchen = orders.filter((o) => o.step < 3).length;
-  const servedCount = orders.filter((order) => order.step === 3 && order.statusLabel !== "Cancelled").length;
+  const tableOrders = orders.filter(
+    (order) => String(order.tableNumber ?? order.table).trim() === String(table).trim()
+  );
+  const activeOrders = tableOrders.filter((order) => order.statusLabel !== "Cancelled");
+  const totalAmount = activeOrders.reduce((sum, order) => sum + (order.totalAmount ?? order.price * order.qty), 0);
+  const inKitchen = activeOrders.filter((order) => order.step < 3).length;
+  const servedCount = activeOrders.filter((order) => order.step === 3).length;
 
   return (
     <div className="sp-page status-page">
@@ -45,25 +49,13 @@ function StatusPage({
       {loading && <p role="status">Loading your order status…</p>}
       {error && <p role="alert">{error}</p>}
 
-      {!loading && orders.length === 0 && (
-        <div className="status-empty-box">
-          <div className="status-empty-icon">🧾</div>
-          <h2>No active orders</h2>
-          <p>No active orders. Browse the menu to place one.</p>
-          <button className="status-green-button" onClick={() => onNavigate("menu")}>
-            Go to Menu
-          </button>
-        </div>
-      )}
-
-      
-      {!loading && orders.length > 0 && (
+      {!loading && (
         <div className="status-content">
 
           {/* SUMMARY */}
           <div className="status-summary-box">
             <div className="status-summary-item">
-              <strong>{orders.length}</strong>
+              <strong>{activeOrders.length}</strong>
               <span>Orders</span>
             </div>
 
@@ -83,8 +75,18 @@ function StatusPage({
             </div>
           </div>
 
-          
-          {orders.map((o) => (
+          {tableOrders.length === 0 && (
+            <div className="status-empty-box">
+              <div className="status-empty-icon">🧾</div>
+              <h2>No active orders</h2>
+              <p>No active orders. Browse the menu to place one.</p>
+              <button className="status-green-button" onClick={() => onNavigate("menu")}>
+                Go to Menu
+              </button>
+            </div>
+          )}
+
+          {tableOrders.map((o) => (
             <div className={"status-order-card" + (o.statusLabel === "Cancelled" ? " cancelled" : "")} key={o.id}>
 
               <div className="status-order-top">
