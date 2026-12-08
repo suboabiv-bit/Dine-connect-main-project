@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import "./managementAdmin.css";
 import { CATEGORIES, DEFAULT_ITEMS } from "../thirdpage/menu.js";
-import { API_BASE_URL } from "../../config/api";
+import { API_BASE_URL, apiFetch as fetch } from "../../config/api";
 
 const MENU_CATEGORIES = [
   "Burgers",

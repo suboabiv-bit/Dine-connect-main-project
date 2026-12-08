@@ -62,7 +62,7 @@ const getOrderingSession = async (restaurantId, tableNumber, token) => {
     table.currentSessionId = sessionId;
     await table.save();
   } else {
-    if (!sessionId || sessionId !== table.currentSessionId) {
+    if (sessionId && sessionId !== table.currentSessionId) {
       const error = new Error(
         "This table session is no longer active. Refresh the table session and try again."
       );
@@ -102,6 +102,27 @@ router.get("/default-restaurant", async (req, res) => {
     console.error("Unable to resolve default restaurant:", error);
     return res.status(500).json({
       message: "Unable to resolve a restaurant for customer ordering.",
+    });
+  }
+});
+
+router.get("/restaurants/:slug/tables", async (req, res) => {
+  try {
+    const restaurant = await findRestaurant(req.params.slug);
+
+    if (!restaurant) {
+      return res.status(404).json({ message: "Restaurant not found." });
+    }
+
+    const tables = await Table.find({ restaurantId: restaurant._id })
+      .select("tableNumber status")
+      .sort({ tableNumber: 1 });
+
+    return res.json({ tables });
+  } catch (error) {
+    console.error("Unable to load public table availability:", error);
+    return res.status(500).json({
+      message: "Unable to load table availability.",
     });
   }
 });

@@ -30,7 +30,7 @@ const getOrderingSession = async (restaurantId, tableNumber, token) => {
     table.currentSessionId = sessionId;
     await table.save();
   } else {
-    if (!sessionId || sessionId !== table.currentSessionId) {
+    if (sessionId && sessionId !== table.currentSessionId) {
       const error = new Error("This table session is no longer active. Refresh the table session and try again.");
       error.status = 409;
       throw error;

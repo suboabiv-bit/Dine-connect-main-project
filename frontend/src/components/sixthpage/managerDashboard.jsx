@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import "./management.css";
-import { API_BASE_URL } from "../../config/api";
+import { API_BASE_URL, apiFetch as fetch } from "../../config/api";
 
 const callApi = async (url, options = {}) => {
   const response = await fetch(`${API_BASE_URL}${url}`, {

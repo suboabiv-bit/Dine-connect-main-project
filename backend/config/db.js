@@ -1,6 +1,12 @@
 const mongoose = require("mongoose");
 
 const connectDB = async () => {
+  if (!process.env.MONGO_URI) {
+    const error = new Error("MONGO_URI is not configured.");
+    console.error("MongoDB connection failed:", error.message);
+    throw error;
+  }
+
   try {
     await mongoose.connect(process.env.MONGO_URI, {
       serverSelectionTimeoutMS: 10000,
@@ -27,7 +33,9 @@ const connectDB = async () => {
       message: redactCredentials(err.message || "Unknown MongoDB connection error"),
       reason,
     });
-    process.exit(1);
+    throw new Error(
+      redactCredentials(err.message || "Unknown MongoDB connection error")
+    );
   }
 };
 

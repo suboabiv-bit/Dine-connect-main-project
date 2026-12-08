@@ -1,6 +1,6 @@
 import { useState } from "react";
 import "./login.css";
-import { API_BASE_URL } from "../../config/api";
+import { API_BASE_URL, apiFetch as fetch } from "../../config/api";
 
 function RegistrationPage({ onBack, onSuccess, ownerMode = false }) {
   const [form, setForm] = useState({

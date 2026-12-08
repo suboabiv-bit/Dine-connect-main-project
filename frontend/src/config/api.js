@@ -1,1 +1,9 @@
-export const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+
+export const API_BASE_URL = (
+  configuredApiUrl ||
+  "https://dine-connect-main-project-production.up.railway.app"
+).replace(/\/+$/, "");
+
+export const apiFetch = (input, init = {}) =>
+  globalThis.fetch(input, { ...init, credentials: "include" });

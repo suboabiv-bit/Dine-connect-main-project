@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { API_BASE_URL } from "../config/api";
+import { API_BASE_URL, apiFetch as fetch } from "../config/api";
 
 const TableContext = createContext();
 

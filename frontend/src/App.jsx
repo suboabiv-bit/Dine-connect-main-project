@@ -11,7 +11,7 @@ import ManagementPage from "./components/sixthpage/management";
 import KitchenDashboard from "./components/sixthpage/kitchenDashboard";
 import TenantOrdering from "./components/ordering/ordering";
 
-import { API_BASE_URL } from "./config/api";
+import { API_BASE_URL, apiFetch as fetch } from "./config/api";
 import { DEFAULT_ITEMS } from "./components/thirdpage/menu.js";
 
 const TABLE_SESSION_STORAGE_KEY = "dineconnect_table_sessions";
@@ -28,7 +28,7 @@ const ORDER_STEP = {
 };
 
 // QR URL example:
-// http://localhost:5173/?restaurant=my-restaurant&table=05
+// Example: ?restaurant=my-restaurant&table=05
 
 const getUrlParams = () => {
   const params = new URLSearchParams(window.location.search);
@@ -538,55 +538,62 @@ function App() {
 
       let persistenceWarning = "";
 
-      const response = await fetch(
-        requestUrl,
-        {
+      const requestBody = {
+        tableNumber: table,
+        restaurantId: selectedRestaurantId,
+        tableId: table,
+        totalPrice: items.reduce(
+          (sum, item) => sum + Number(item.price || 0) * item.qty,
+          0
+        ),
+        specialInstructions: items
+          .map((item) => item.specialInstructions || "")
+          .filter(Boolean)
+          .join("; ")
+          .slice(0, 120),
+        status: "Order Received",
+        items: items.map((item) => ({
+          itemId: item.menuItemId,
+          menuItemId: item.menuItemId,
+          quantity: item.qty,
+          customizations: (item.customizations || []).map((customization) =>
+            customization.optionId === "quantity"
+              ? { ...customization, value: item.qty }
+              : customization
+          ),
+          addOns: (item.addOns || []).map(
+            (addOn) =>
+              typeof addOn === "string"
+                ? addOn
+                : addOn.id
+          ),
+          removedIngredients:
+            item.removedIngredients || [],
+          drink: item.drink || "",
+          specialInstructions:
+            item.specialInstructions || "",
+        })),
+      };
+      const sendOrder = (sessionToken) =>
+        fetch(requestUrl, {
           signal: requestController.signal,
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            tableNumber: table,
-            restaurantId: selectedRestaurantId,
-            tableId: table,
-            totalPrice: items.reduce(
-              (sum, item) => sum + Number(item.price || 0) * item.qty,
-              0
-            ),
-            specialInstructions: items
-              .map((item) => item.specialInstructions || "")
-              .filter(Boolean)
-              .join("; ")
-              .slice(0, 120),
-            status: "Order Received",
-            ...(orderingSessionToken
-              ? { orderingSessionToken, sessionId: orderingSessionToken }
+            ...requestBody,
+            ...(sessionToken
+              ? { orderingSessionToken: sessionToken, sessionId: sessionToken }
               : {}),
-            items: items.map((item) => ({
-              itemId: item.menuItemId,
-              menuItemId: item.menuItemId,
-              quantity: item.qty,
-              customizations: (item.customizations || []).map((customization) =>
-                customization.optionId === "quantity"
-                  ? { ...customization, value: item.qty }
-                  : customization
-              ),
-              addOns: (item.addOns || []).map(
-                (addOn) =>
-                  typeof addOn === "string"
-                    ? addOn
-                    : addOn.id
-              ),
-              removedIngredients:
-                item.removedIngredients || [],
-              drink: item.drink || "",
-              specialInstructions:
-                item.specialInstructions || "",
-            })),
           }),
-        }
-      );
+        });
+
+      let response = await sendOrder(orderingSessionToken);
+      if (response.status === 409 && orderingSessionToken) {
+        clearTableSession(selectedRestaurantId, table);
+        response = await sendOrder("");
+      }
 
       const responseBody = await response.text();
       let result;

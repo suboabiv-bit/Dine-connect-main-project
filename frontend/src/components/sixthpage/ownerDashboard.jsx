@@ -9,7 +9,7 @@ import {
   YAxis,
 } from "recharts";
 import "./ownerDashboard.css";
-import { API_BASE_URL } from "../../config/api";
+import { API_BASE_URL, apiFetch as fetch } from "../../config/api";
 
 const NAV_ITEMS = [
   ["dashboard", "Dashboard", "▦"],

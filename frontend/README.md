@@ -15,7 +15,7 @@ DineConnect is a restaurant ordering and management web application. Customers c
 
 ## Technology
 
-- Frontend: React 19, Vite 5
+- Frontend: React 19, Vite 8
 - Backend: Node.js, Express 5
 - Database: MongoDB with Mongoose
 - Authentication: JWT in an HttpOnly cookie
@@ -23,7 +23,7 @@ DineConnect is a restaurant ordering and management web application. Customers c
 
 ## Requirements
 
-- Node.js 18 or newer
+- Node.js 20.19.x or newer within the 20.x line, or 22.12.x or newer
 - npm
 - MongoDB configured as a replica set (MongoDB Atlas works) because table locking and bill operations use transactions
 
@@ -52,7 +52,7 @@ Run these commands from the repository root.
    FRONTEND_ORIGIN=http://localhost:5173
    ```
 
-   The frontend uses `http://localhost:5000` as its default API URL. Set `PORT=5000` so the backend and frontend defaults match. Keep `.env` private; it is ignored by Git.
+   The frontend defaults to the deployed Railway API. For local development, set `VITE_API_URL=http://localhost:5000` in the frontend environment. Set `PORT=5000` for the backend. Keep `.env` private; it is ignored by Git.
 
    A local MongoDB server must be started as a replica set and initialized once (for example, `rs.initiate()` in `mongosh`). Standalone MongoDB servers cannot run the required transactions.
 
@@ -88,13 +88,21 @@ To use a different backend URL, set `VITE_API_URL` in the frontend environment, 
 VITE_API_URL=http://localhost:5000
 ```
 
-For production, set `FRONTEND_ORIGIN` to the exact frontend origin and `VITE_API_URL` to the backend base URL before building:
+`VITE_API_URL` is optional; when omitted, the frontend uses the deployed Railway API URL. Set it only to override that default (for example, when developing locally):
 
 ```sh
 npm run build
 ```
 
-Serve the production frontend over HTTPS. Production authentication cookies are marked `Secure`.
+Serve the production frontend over HTTPS. Production authentication cookies are marked `Secure` and use `SameSite=None`.
+
+## Deploy to Vercel and Railway
+
+- **Railway:** Set the service root directory to `backend`. Use `npm ci` as the build command and `npm start` as the start command. Railway supplies `PORT`; do not hardcode it.
+- **Vercel:** Set the project root directory to `frontend`, the build command to `npm run build`, and the output directory to `dist`. Select Node.js 22.x.
+- The frontend and backend include the deployed production URLs and local development origins as defaults. `VITE_API_URL` and `CORS_ORIGINS` (or `FRONTEND_URL`) are optional overrides; Vercel preview domains are allowed automatically.
+- Set Railway's `MONGO_URI` to the MongoDB Atlas connection string and `JWT_SECRET` to a strong private secret. Keep both only in Railway's backend environment; neither belongs in Vercel.
+- Set `NODE_ENV=production` in Railway. Add the optional `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_EMAIL`, `ADMIN_NAME`, and `ADMIN_RESTAURANT_SLUG` only if needed.
 
 ## User roles
 
@@ -112,8 +120,8 @@ All API routes are served by the backend.
 
 | Area | Route examples |
 | --- | --- |
-| Authentication | `POST /api/auth/register-owner`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
-| Public restaurants, tables, and orders | `GET /api/public/restaurants`, `GET /api/public/restaurants/:slug/menu`, `GET /api/public/restaurants/:slug/tables`, `POST /api/public/restaurants/:slug/orders`, `GET /api/public/restaurants/:slug/orders/:orderId` |
+| Health and authentication | `GET /api/health`, `POST /api/auth/register-owner`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Public restaurants, tables, and orders | `GET /api/public/default-restaurant`, `GET /api/public/restaurants/:slug/menu`, `GET /api/public/restaurants/:slug/tables`, `POST /api/public/restaurants/:slug/orders`, `GET /api/public/restaurants/:slug/orders/:orderId`, `GET /api/items/:id/customization-options` |
 | Admin orders and table bills | `GET /api/admin/orders`, `POST /api/admin/orders/:orderId/confirm`, `PATCH /api/admin/orders/:orderId/status`, `GET /api/admin/tables`, `GET /api/admin/bills/:billId`, `POST /api/admin/bills/:billId/payment`, `POST /api/admin/bills/:billId/close` |
 | Owner dashboard | `GET /api/owner/dashboard` |
 | Owner orders | `GET /api/owner/orders`, `GET /api/owner/orders/:orderId`, `PATCH /api/owner/orders/:orderId/status` |
@@ -157,5 +165,5 @@ npm run migrate:table-bills  # Backfill existing restaurants, tables, and active
 
 - Never commit `.env` files, database credentials, or JWT secrets.
 - Use a unique, long `JWT_SECRET` and a strong administrator password.
-- Use HTTPS in production and configure CORS with the exact frontend origin.
+- Use HTTPS in production. The backend includes the production frontend and localhost in its CORS allowlist and accepts Vercel preview hosts.
 - Protect administrator and owner accounts; their permissions can manage restaurant data.

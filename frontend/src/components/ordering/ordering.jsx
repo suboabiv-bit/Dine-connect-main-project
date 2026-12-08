@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import "./ordering.css";
-import { API_BASE_URL } from "../../config/api";
+import { API_BASE_URL, apiFetch as fetch } from "../../config/api";
 import { useTables } from "../tablenumber";
 import CustomizationModal from "../CustomizationModal";
 
@@ -22,6 +22,12 @@ const readTableSession = (restaurantId, table) => {
 const saveTableSession = (restaurantId, table, token) => {
   const sessions = JSON.parse(localStorage.getItem(TABLE_SESSION_STORAGE_KEY) || "{}");
   sessions[getTableSessionKey(restaurantId, table)] = token;
+  localStorage.setItem(TABLE_SESSION_STORAGE_KEY, JSON.stringify(sessions));
+};
+
+const clearTableSession = (restaurantId, table) => {
+  const sessions = JSON.parse(localStorage.getItem(TABLE_SESSION_STORAGE_KEY) || "{}");
+  delete sessions[getTableSessionKey(restaurantId, table)];
   localStorage.setItem(TABLE_SESSION_STORAGE_KEY, JSON.stringify(sessions));
 };
 
@@ -159,35 +165,44 @@ function TenantOrdering({ restaurantSlug, table, onBack }) {
 
     try {
       const orderingSessionToken = readTableSession(restaurant.id, table);
-      const response = await fetch(
-        `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(restaurantSlug)}/orders`,
-        {
+      const requestUrl =
+        `${API_BASE_URL}/api/public/restaurants/${encodeURIComponent(restaurantSlug)}/orders`;
+      const requestBody = {
+        restaurantId: restaurant?.id,
+        tableNumber: table,
+        tableId: table,
+        totalPrice: cart.reduce(
+          (sum, item) => sum + item.unitPrice * item.quantity,
+          0
+        ),
+        status: "Order Received",
+        items: cart.map((item) => ({
+          itemId: item.menuItemId,
+          menuItemId: item.menuItemId,
+          quantity: item.quantity,
+          customizations: item.customizations || [],
+          specialInstructions: item.specialInstructions || "",
+        })),
+      };
+      const sendOrder = (sessionToken) =>
+        fetch(requestUrl, {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            restaurantId: restaurant?.id,
-            tableNumber: table,
-            tableId: table,
-            totalPrice: cart.reduce(
-              (sum, item) => sum + item.unitPrice * item.quantity,
-              0
-            ),
-            status: "Order Received",
-            ...(orderingSessionToken
-              ? { orderingSessionToken, sessionId: orderingSessionToken }
+            ...requestBody,
+            ...(sessionToken
+              ? { orderingSessionToken: sessionToken, sessionId: sessionToken }
               : {}),
-            items: cart.map((item) => ({
-              itemId: item.menuItemId,
-              menuItemId: item.menuItemId,
-              quantity: item.quantity,
-              customizations: item.customizations || [],
-              specialInstructions: item.specialInstructions || "",
-            })),
           }),
-        }
-      );
+        });
+
+      let response = await sendOrder(orderingSessionToken);
+      if (response.status === 409 && orderingSessionToken) {
+        clearTableSession(restaurant.id, table);
+        response = await sendOrder("");
+      }
 
       const result = await response.json();
 
