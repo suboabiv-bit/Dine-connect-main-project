@@ -229,6 +229,7 @@ function App() {
 
   const [orders, setOrders] = useState([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersRetryCount, setOrdersRetryCount] = useState(0);
 
   const [ordersError, setOrdersError] = useState("");
   const [orderError, setOrderError] = useState("");
@@ -402,6 +403,9 @@ function App() {
     let socket;
 
     const loadOrders = async () => {
+      let requestUrl = "";
+      let responseStatus = null;
+      let responseBody = null;
       try {
         const sessionId = readTableSession(selectedRestaurantId, table);
         const query = new URLSearchParams({
@@ -410,13 +414,14 @@ function App() {
         });
         if (sessionId) query.set("sessionId", sessionId);
 
-        const response = await fetch(
-          `${API_BASE_URL}/api/public/orders?${query}`
-        );
+        requestUrl = `${API_BASE_URL}/api/public/orders?${query}`;
+        const response = await fetch(requestUrl);
+        responseStatus = response.status;
+        responseBody = await response.text();
         if (!response.ok) {
-          throw new Error("Order status request failed.");
+          throw new Error(`Order status request failed (${response.status}).`);
         }
-        const result = await response.json();
+        const result = JSON.parse(responseBody);
         if (!active) return;
 
         const restored = (result.orders || [])
@@ -451,7 +456,12 @@ function App() {
         setOrdersError("");
       } catch (error) {
         if (active) {
-          console.error("Unable to refresh customer order status:", error);
+          console.error("Unable to refresh customer order status:", {
+            url: requestUrl,
+            status: responseStatus,
+            responseBody,
+            error,
+          });
           setOrdersError(
             `We couldn't load orders for Table ${table}. Please try again shortly.`
           );
@@ -553,7 +563,7 @@ function App() {
         window.clearTimeout(cancellationTimer)
       );
     };
-  }, [selectedRestaurant, selectedRestaurantId, table, page]);
+  }, [selectedRestaurant, selectedRestaurantId, table, page, ordersRetryCount]);
 
   // Add food to cart.
   const addToCart = (item) => {
@@ -1270,6 +1280,11 @@ function App() {
         orders={orders}
         loading={ordersLoading}
         error={ordersError}
+        onRetry={() => {
+          setOrdersError("");
+          setOrdersLoading(true);
+          setOrdersRetryCount((count) => count + 1);
+        }}
         cartCount={cartCount}
         onClearServed={clearCustomerServed}
         onNavigate={setPage}

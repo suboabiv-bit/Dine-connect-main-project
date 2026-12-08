@@ -13,6 +13,7 @@ function StatusPage({
   orders,
   loading = false,
   error = "",
+  onRetry,
   cartCount,
   onClearServed,
   onNavigate,
@@ -59,7 +60,14 @@ function StatusPage({
       </header>
 
       {loading && <p role="status">Loading your order status…</p>}
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <div className="status-load-error" role="alert">
+          <p>{error}</p>
+          <button className="status-green-button" type="button" onClick={onRetry}>
+            Retry
+          </button>
+        </div>
+      )}
 
       {!loading && (
         <div className="status-content">
