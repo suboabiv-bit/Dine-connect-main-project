@@ -20,7 +20,6 @@ const NAV_ITEMS = [
   { id: "orders", label: "Orders", icon: "orders" },
   { id: "status", label: "Order Status", icon: "clock" },
   { id: "menu", label: "Menu", icon: "menu" },
-  { id: "support", label: "Support", icon: "specials" },
 ];
 
 const PAGE_SUBTITLES = {
@@ -28,7 +27,6 @@ const PAGE_SUBTITLES = {
   orders: "Move every order from kitchen to table.",
   status: "See where each order is right now.",
   menu: "Dishes available in your restaurant.",
-  support: "Reach the DineConnect team if something is wrong.",
 };
 
 const formatCustomizationSnapshot = (item) =>
@@ -250,8 +248,6 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
   const [confirmingOrderId, setConfirmingOrderId] = useState("");
   const [estimatedMinutesByOrder, setEstimatedMinutesByOrder] = useState({});
   const [error, setError] = useState("");
-  const [support, setSupport] = useState({ subject: "", description: "" });
-  const [notice, setNotice] = useState("");
   const [newOrderNotice, setNewOrderNotice] = useState("");
   const [demoMenu, setDemoMenu] = useState(DEFAULT_ITEMS);
   const [addingFood, setAddingFood] = useState(false);
@@ -337,28 +333,8 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
     setEstimatedMinutesByOrder((current) => ({ ...current, [orderId]: minutes }));
   };
 
-  const submitSupport = async (event) => {
-    event.preventDefault();
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/support`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(support),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.message || "Unable to send support request.");
-      setSupport({ subject: "", description: "" });
-      setNotice("Support request sent to DineConnect.");
-    } catch (supportError) {
-      setError(supportError.message || "Unable to connect to DineConnect support.");
-    }
-  };
-
   const selectPage = (nextPage) => {
-    setPage(nextPage);
+    setPage(nextPage === "support" ? "overview" : nextPage);
     setMobileNavOpen(false);
   };
 
@@ -584,25 +560,6 @@ function KitchenDashboard({ user, onLogout, menuItems = [], onUpdateItem, onAddI
               </section>
             )}
 
-            {page === "support" && (
-              <section className="admin-panel">
-                <div className="admin-panel-heading">
-                  <div><p className="admin-eyebrow">NEED HELP?</p><h2>Contact DineConnect support</h2></div>
-                </div>
-                {notice && <p className="kitchen-notice" role="status">{notice}</p>}
-                <form className="admin-food-form" onSubmit={submitSupport}>
-                  <label className="admin-form-wide">Subject
-                    <input value={support.subject} onChange={(event) => setSupport({ ...support, subject: event.target.value })} maxLength={160} required />
-                  </label>
-                  <label className="admin-form-wide">Describe the issue
-                    <textarea rows="5" value={support.description} onChange={(event) => setSupport({ ...support, description: event.target.value })} maxLength={3000} required />
-                  </label>
-                  <div className="admin-modal-actions">
-                    <button className="admin-button" type="submit">Send support request</button>
-                  </div>
-                </form>
-              </section>
-            )}
           </div>
         </main>
       </div>

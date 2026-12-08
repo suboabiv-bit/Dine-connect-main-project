@@ -179,6 +179,14 @@ const pageForRole = (role) => {
   return "first";
 };
 
+const navigate = (path, { replace = false } = {}) => {
+  if (replace) {
+    window.history.replaceState(null, "", path);
+  } else {
+    window.history.pushState(null, "", path);
+  }
+};
+
 const loginChoiceButtonStyle = {
   width: "100%",
   padding: "15px",
@@ -227,6 +235,7 @@ function App() {
   const [message, setMessage] = useState("");
   const previousOrderStatuses = useRef(new Map());
   const customerHiddenOrderIds = useRef(new Set());
+  const activeSocket = useRef(null);
 
   const [menuItems, setMenuItems] = useState(getDemoMenuItems);
   const [hasRestaurantMenu, setHasRestaurantMenu] = useState(false);
@@ -235,6 +244,10 @@ function App() {
 
   // Restore Admin or Kitchen Staff login session.
   useEffect(() => {
+    if (window.location.pathname === "/support") {
+      window.history.replaceState(null, "", "/");
+    }
+
     fetch(`${API_BASE_URL}/api/auth/me`, {
       credentials: "include",
     })
@@ -453,6 +466,7 @@ function App() {
       const sessionId = readTableSession(selectedRestaurantId, table);
       if (sessionId) {
         socket = io(API_BASE_URL, { withCredentials: true });
+        activeSocket.current = socket;
         socket.on("connect", () => {
           socket.emit("table:join", {
             restaurantId: selectedRestaurantId,
@@ -512,6 +526,9 @@ function App() {
       active = false;
       clearInterval(timer);
       socket?.disconnect();
+      if (activeSocket.current === socket) {
+        activeSocket.current = null;
+      }
       cancellationTimers.forEach((cancellationTimer) =>
         window.clearTimeout(cancellationTimer)
       );
@@ -968,21 +985,17 @@ function App() {
       );
 
       if (!response.ok) {
-        throw new Error(
-          "The server could not end the session."
-        );
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.message || "The server could not end the session.");
       }
-
-      setSessionUser(null);
-
-      // Return to customer menu if opened through a QR URL.
-      setPage(
-        selectedRestaurant ? "menu" : "first"
-      );
     } catch (error) {
-      setMessage(
-        error.message || "Unable to sign out."
-      );
+      setMessage(error.message || "Unable to contact the sign-out service.");
+    } finally {
+      activeSocket.current?.disconnect();
+      activeSocket.current = null;
+      setSessionUser(null);
+      setPage("first");
+      navigate("/", { replace: true });
     }
   };
 
